@@ -70,8 +70,16 @@ The example uses fixed commands from an aligned start. It exercises the simulato
 | [Vehicle and sensor assets](models/assets/) | Cab-over tractor, one-axle container trailer, hitch, actuators, and sensors |
 | [Mesh sources](models/assets/ASSETS.md) | Source models, licenses, and changes made for MuJoCo |
 | [Technical report](docs/technical_report.tex) | Geometry, physics assumptions, controls, sensor definitions, and verified results |
+| [Docking challenges](docs/docking_challenges.md) | Fixed starts, scoring, baseline results, and controller interface |
+| [Path planning](docs/path_planning.md) | Planned routes, faster viewer playback, and path-follower interface |
 
 The cab, wheels, trailer chassis, and containers use CC0 meshes fitted to the simulation geometry. Separate MuJoCo shapes handle contact. One axle with two free wheels supports the trailer, with its center 8 m behind the hitch. The ArUco board uses OpenCV's `DICT_4X4_50` pattern for ID 7. All scenes load from the files in the repository.
+
+Run the challenge baseline with `python -m truck_trailer.challenges`. On macOS, open a case for manual driving with `mjpython -m truck_trailer.challenges --viewer offset-left`.
+
+Export a reference path with `python -m truck_trailer.planning offset-left --output offset-left.json`. To speed up a viewer session, add `--playback-rate 4` for four times normal speed or `--playback-rate 0` for uncapped playback.
+
+Preview the start parallel to the center barrier on macOS with `mjpython -m truck_trailer.planning lot-parallel --preview`. The other lot starts are `lot-north`, `lot-south`, and `lot-inner`.
 
 ## Run checks
 
