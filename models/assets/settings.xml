@@ -1,5 +1,5 @@
 <mujocoinclude>
-  <compiler angle="radian" autolimits="true"/>
+  <compiler angle="radian" autolimits="true" meshdir="../assets/meshes"/>
   <option timestep="0.002" integrator="implicitfast" cone="elliptic" iterations="80"/>
   <statistic center="-8 0 0" extent="28"/>
   <visual>

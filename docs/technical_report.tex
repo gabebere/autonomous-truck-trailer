@@ -11,7 +11,7 @@
 \fancyhf{}
 \fancyhead[L]{\small\color{muted} Autonomous Truck--Trailer}
 \fancyhead[R]{\small\color{muted} MuJoCo simulation}
-\fancyfoot[L]{\small\color{muted} Technical report \enspace / \enspace Revision 0.2}
+\fancyfoot[L]{\small\color{muted} Technical report \enspace / \enspace Revision 0.3}
 \fancyfoot[R]{\small\color{muted}\thepage}
 \setlength{\parindent}{0pt}
 \setlength{\parskip}{5pt}
@@ -68,7 +68,7 @@ Asset & Geometry or use\\
 \bottomrule
 \end{tabularx}
 
-The assets use original MJCF box and cylinder geometry. The marker cells encode OpenCV dictionary \code{DICT\_4X4\_50}, ID 7. MuJoCo loads the models from \code{models/assets/} and \code{models/scenes/}. The scenes require no mesh or texture downloads.
+The displayed cab, chassis, wheels, and containers use CC0 meshes from Innerscene. The meshes attach to the corresponding vehicle bodies and wheel joints. Separate boxes and cylinders handle contact. The mesh sources and adaptations are in \code{models/assets/ASSETS.md}. The marker cells encode OpenCV dictionary \code{DICT\_4X4\_50}, ID 7.
 
 \subsection*{Timing and actuation}
 Physics runs at \(500\unit{Hz}\). The actuator adapter runs at \(100\unit{Hz}\). It maps the equivalent steer target to left and right Ackermann angles. It adjusts each rear spin target for the measured turn curvature. The speed servo applies bounded motor torque up to \(12000\unit{N\,m}\) per rear wheel. Use measured speed and steering to check the vehicle response.

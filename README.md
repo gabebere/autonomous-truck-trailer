@@ -67,10 +67,11 @@ The example uses fixed commands from an aligned start. It exercises the simulato
 | --- | --- |
 | [Bench scene](models/scenes/bench.xml) | Flat test surface for isolated driving trials |
 | [Yard scene](models/scenes/yard.xml) | Dock wall, two containers, barrier, bay lines, and target pose |
-| [Vehicle and sensor assets](models/assets/) | Tractor, trailer, wheels, hitch, motors, steering joints, IMU, LiDAR mount, camera, and ArUco board |
+| [Vehicle and sensor assets](models/assets/) | Cab-over tractor, one-axle container trailer, hitch, actuators, and sensors |
+| [Mesh sources](models/assets/ASSETS.md) | Source models, licenses, and changes made for MuJoCo |
 | [Technical report](docs/technical_report.tex) | Geometry, physics assumptions, controls, sensor definitions, and verified results |
 
-The assets are native MuJoCo XML primitives. The ArUco board uses OpenCV's `DICT_4X4_50` pattern for ID 7. All scenes load from the files in the repository.
+The cab, wheels, trailer chassis, and containers use CC0 meshes fitted to the simulation geometry. Separate MuJoCo shapes handle contact. One axle with two free wheels supports the trailer, with its center 8 m behind the hitch. The ArUco board uses OpenCV's `DICT_4X4_50` pattern for ID 7. All scenes load from the files in the repository.
 
 ## Run checks
 

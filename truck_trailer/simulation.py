@@ -168,7 +168,8 @@ class TruckTrailerSimulator:
 
     def scan_lidar(self) -> LidarScan:
         site = self.data.site("lidar")
-        geom_groups = np.array([1, 0, 0, 0, 0, 0], dtype=np.uint8)
+        # Include exposed obstacles and the hidden container collision shapes.
+        geom_groups = np.array([1, 0, 0, 0, 1, 0], dtype=np.uint8)
         hit = np.empty(1, dtype=np.int32)
         bearings = np.linspace(-pi / 3, pi / 3, 31)
         ranges = np.full(bearings.shape, np.inf)

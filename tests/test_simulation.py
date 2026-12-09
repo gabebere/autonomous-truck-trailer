@@ -1,6 +1,6 @@
 import os
 import unittest
-from math import radians
+from math import pi, radians
 
 import numpy as np
 
@@ -23,6 +23,10 @@ class TruckTrailerSimulationTests(unittest.TestCase):
         model = self.sim.model
         actuator_joints = [model.joint(int(joint_id)).name for joint_id in model.actuator_trnid[:, 0]]
         self.assertCountEqual(actuator_joints, ["steer_left", "steer_right", "rear_left_spin", "rear_right_spin"])
+        trailer_body = model.body("trailer").id
+        wheel_bodies = np.flatnonzero(model.body_parentid == trailer_body)
+        self.assertEqual([model.body(int(i)).name for i in wheel_bodies], ["trailer_left", "trailer_right"])
+        np.testing.assert_allclose(model.body_pos[wheel_bodies, 0], [-8.0, -8.0])
         observation = self.sim.reset(InitialState(tractor_x=2, tractor_y=1, trailer_heading=radians(-10)))
         self.assertAlmostEqual(observation.articulation_angle, radians(10))
         self.assertAlmostEqual(np.hypot(2 - observation.trailer_x, 1 - observation.trailer_y), 8)
@@ -69,6 +73,8 @@ class TruckTrailerSimulationTests(unittest.TestCase):
         scan = yard.scan_lidar()
         self.assertEqual(scan.distance.size, 31)
         self.assertAlmostEqual(scan.distance[15], 8.57, places=2)
+        yard.reset(InitialState(tractor_x=-8, tractor_y=4, tractor_heading=pi, trailer_heading=pi))
+        self.assertAlmostEqual(yard.scan_lidar().distance[15], 2.12, places=2)
         yard.reset(InitialState(tractor_x=7))
         for _ in range(85):
             hit = yard.step(ControlCommand(1.0))

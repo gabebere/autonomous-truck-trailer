@@ -1,0 +1,28 @@
+<mujocoinclude>
+  <asset>
+    <mesh name="cab_white" file="cab_white.obj" />
+    <mesh name="cab_trim" file="cab_trim.obj" />
+    <mesh name="cab_chrome" file="cab_chrome.obj" />
+    <mesh name="cab_glass" file="cab_glass.obj" />
+    <mesh name="cab_headlights" file="cab_headlights.obj" />
+    <mesh name="cab_tail_lamps" file="cab_tail_lamps.obj" />
+    <mesh name="cab_chassis" file="cab_chassis.obj" />
+    <mesh name="front_left_rubber" file="front_left_rubber.obj" />
+    <mesh name="front_left_rim" file="front_left_rim.obj" />
+    <mesh name="front_right_rubber" file="front_right_rubber.obj" />
+    <mesh name="front_right_rim" file="front_right_rim.obj" />
+    <mesh name="rear_left_rubber" file="rear_left_rubber.obj" />
+    <mesh name="rear_left_rim" file="rear_left_rim.obj" />
+    <mesh name="rear_right_rubber" file="rear_right_rubber.obj" />
+    <mesh name="rear_right_rim" file="rear_right_rim.obj" />
+    <mesh name="cargo_container_latches" file="container_latches.obj" scale="11.46 2.42 2.2" />
+    <mesh name="yard_container_latches" file="container_latches.obj" scale="11.8 2.44 2.6" />
+    <mesh name="cargo_container_plate" file="container_plate.obj" scale="11.46 2.42 2.2" />
+    <mesh name="yard_container_plate" file="container_plate.obj" scale="11.8 2.44 2.6" />
+    <mesh name="cargo_container_frame" file="container_frame.obj" scale="11.46 2.42 2.2" />
+    <mesh name="yard_container_frame" file="container_frame.obj" scale="11.8 2.44 2.6" />
+    <mesh name="cargo_container_panels" file="container_panels.obj" scale="11.46 2.42 2.2" />
+    <mesh name="yard_container_panels" file="container_panels.obj" scale="11.8 2.44 2.6" />
+    <mesh name="trailer_frame" file="trailer_frame.obj" />
+  </asset>
+</mujocoinclude>
