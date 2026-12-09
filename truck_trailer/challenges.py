@@ -106,10 +106,22 @@ class _ObstacleClearance:
             _footprint(sim, int(i), _local_vertices(sim.model.geom(int(i))))
             for i in np.flatnonzero(sim.model.geom_contype == 1) if i != ground
         ]
+        self.obstacle_min = np.array([p[:, 0].min(axis=0) for p in self.obstacles])
+        self.obstacle_max = np.array([p[:, 0].max(axis=0) for p in self.obstacles])
 
     def measure(self) -> float:
         parts = [_footprint(self.sim, i, vertices) for i, vertices in self.vehicle]
-        return min(_polygon_clearance(part, obstacle) for part in parts for obstacle in self.obstacles)
+        part_min = np.array([p[:, 0].min(axis=0) for p in parts])
+        part_max = np.array([p[:, 0].max(axis=0) for p in parts])
+        gaps = np.maximum(part_min[:, None] - self.obstacle_max, self.obstacle_min - part_max[:, None])
+        lower_bounds = np.hypot(*np.maximum(gaps, 0).transpose(2, 0, 1)).ravel()
+        best = float("inf")
+        for index in lower_bounds.argsort():
+            if lower_bounds[index] >= best:
+                break
+            part, obstacle = divmod(int(index), len(self.obstacles))
+            best = min(best, _polygon_clearance(parts[part], self.obstacles[obstacle]))
+        return best
 
 
 def _pose_errors(observation: Observation, target: TargetPose) -> tuple[float, float]:
@@ -184,7 +196,10 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Run the straight-reverse baseline on the docking challenges.")
     parser.add_argument("cases", nargs="*", metavar="CASE", help=f"choices: {', '.join(CHALLENGES)}")
     parser.add_argument("--viewer", action="store_true", help="Drive one selected challenge in the MuJoCo viewer")
+    parser.add_argument("--playback-rate", type=float, default=1.0, help="Viewer speed, 0 for uncapped")
     args = parser.parse_args()
+    if not isfinite(args.playback_rate) or args.playback_rate < 0:
+        parser.error("--playback-rate must be finite and nonnegative")
     cases = args.cases or list(CHALLENGES)
     for name in cases:
         if name not in CHALLENGES:
@@ -198,7 +213,7 @@ def main() -> None:
         sim = TruckTrailerSimulator(case.scene)
         try:
             sim.reset(case.start)
-            drive_in_viewer(sim, case.start, ControlCommand())
+            drive_in_viewer(sim, case.start, ControlCommand(), playback_rate=args.playback_rate)
         finally:
             sim.close()
         return

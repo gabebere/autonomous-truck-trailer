@@ -11,7 +11,7 @@
 \fancyhf{}
 \fancyhead[L]{\small\color{muted} Autonomous Truck--Trailer}
 \fancyhead[R]{\small\color{muted} MuJoCo simulation}
-\fancyfoot[L]{\small\color{muted} Technical report \enspace / \enspace Revision 0.5}
+\fancyfoot[L]{\small\color{muted} Technical report \enspace / \enspace Revision 0.6}
 \fancyfoot[R]{\small\color{muted}\thepage}
 \setlength{\parindent}{0pt}
 \setlength{\parskip}{5pt}
@@ -137,7 +137,7 @@ Run the non-graphics checks with \code{python -m unittest discover -s tests -v}.
 TRUCK_TRAILER_TEST_RENDER=1 mjpython -m unittest discover -s tests -v
 \end{verbatim}
 
-Nine checks passed with Python 3.13.9 on Apple silicon macOS. The checks verified driving and stopping, steering signs, one passive trailer axle, IMU and wheel-speed readouts, LiDAR hits, collision detection, and challenge outcomes.
+The checks passed with Python 3.13.9 on Apple silicon macOS. They verified driving and stopping, steering signs, one passive trailer axle, IMU and wheel-speed readouts, LiDAR hits, collision detection, challenge outcomes, and planned poses.
 
 In the straight bay run, the tractor started at \(x=-15\unit{m}\) with zero yaw and articulation. It received \(-0.75\unit{m/s}\) for \(2\unit{s}\), then zero speed for \(2\unit{s}\). The final trailer axle position was about \(2.3\unit{mm}\) from the target. The tractor speed magnitude was about \(0.002\unit{m/s}\). The collision flag stayed clear. This is a simulated fixed-command run from an aligned start.
 
@@ -172,5 +172,36 @@ Blocked & Contact & 16.19 & \(0.00^\circ\) & 0.00\\
 Clearance is the smallest sampled separation in top view between any vehicle collision shape and a yard obstacle. The runner samples it at each \(50\unit{ms}\) control step and records peak articulation. MuJoCo reports contact at the finer physics step. The end errors describe the last observation before the runner exits.
 
 Pass a challenge and a controller function to \code{run\_challenge}. The controller receives the observation and target pose and returns a tractor command. The default timeout is \(35\unit{s}\). See \code{docs/docking\_challenges.md} for exact start poses.
+
+\newpage
+\section{Geometric path planning}
+The planner reads the yard obstacle geometry and the vehicle dimensions from the simulator. It takes the tractor rear axle position and both headings as its starting state. It integrates forward and reverse steering arcs using a low-speed, no-slip model. It checks the tractor and trailer footprints at intervals of at most \(0.15\unit{m}\) with a \(0.06\unit{m}\) expansion around each footprint.
+
+The local solver tries a direct reverse or a pull-forward followed by a reverse. It adjusts the segment lengths and steering near the target. If these attempts fail, a weighted Hybrid A* search explores other steering arcs. Each accepted path meets the trailer axle position and heading tolerances. A separate MuJoCo contact check placed the vehicle at each returned sample.
+
+\begin{tabularx}{\linewidth}{@{}Y r Y@{}}
+\toprule
+Case & Length (m) & Result\\
+\midrule
+Straight & 7.50 & Reference path found\\
+Offset left & 16.50 & Reference path found\\
+Offset right & 16.48 & Reference path found\\
+Angled & 12.94 & Reference path found\\
+Narrow & 17.56 & Reference path found\\
+Blocked & --- & Padded goal footprint intersects the barrier\\
+\bottomrule
+\end{tabularx}
+
+\subsection*{Path-follower interface}
+Each point contains cumulative distance, both axle positions, both headings, direction of travel, and the steering reference. Directions refer to the segment that ends at the point. A path follower reads these references and the current observation. It selects the speed and steer commands, including stops at direction changes. The reported paths passed geometric checks. Dynamic tracking is a separate test.
+
+\begin{verbatim}
+python -m truck_trailer.planning offset-left \
+    --output offset-left.json
+mjpython -m truck_trailer.challenges --viewer \
+    --playback-rate 4 offset-left
+\end{verbatim}
+
+The graphical playback rate changes how fast simulation time passes on screen. The physics timestep and command limits use simulation time. The headless challenge runner prunes clearance comparisons when bounding-box separation exceeds the shortest distance already found.
 
 \end{document}
