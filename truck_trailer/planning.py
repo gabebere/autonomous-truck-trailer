@@ -11,7 +11,7 @@ from pathlib import Path
 from time import monotonic, sleep
 
 import numpy as np
-from scipy.optimize import least_squares
+from scipy.optimize import least_squares, root
 
 from .challenges import ARTICULATION_LIMIT, CHALLENGES, Challenge, HEADING_TOLERANCE, POSITION_TOLERANCE
 from .simulation import InitialState, STEERING_LIMIT, TruckTrailerSimulator
@@ -29,6 +29,7 @@ PLANNING_CASES = CHALLENGES | {
     "lot-inner": Challenge("lot-inner", "parking-lot", InitialState(6, 0)),
     "lot-north": Challenge("lot-north", "parking-lot", InitialState(24, 7.5)),
     "lot-south": Challenge("lot-south", "parking-lot", InitialState(24, -7.5)),
+    "lot-parallel": Challenge("lot-parallel", "parking-lot", InitialState(17.9, 12.4, pi / 2, pi / 2)),
 }
 
 
@@ -209,13 +210,19 @@ class _YardGuidance:
 def _advance(pose: Pose, distance: float, curvature: float, hitch_length: float) -> Pose:
     heading = pose.tractor_heading
     trailer = pose.trailer_heading
-    mid_heading = heading + distance * curvature / 2
-    mid_trailer = trailer + distance * sin(heading - trailer) / (2 * hitch_length)
+    half_turn = distance * curvature / 2
+    mid_heading = heading + half_turn
+    travel = distance * (sin(half_turn) / half_turn) if half_turn else distance
+    # Implicit midpoint keeps this integration reversible when a departure is
+    # used backward as a parking route.
+    next_trailer = trailer
+    for _ in range(5):
+        next_trailer = trailer + distance * sin(mid_heading - (trailer + next_trailer) / 2) / hitch_length
     return Pose(
-        pose.tractor_x + distance * cos(mid_heading),
-        pose.tractor_y + distance * sin(mid_heading),
-        wrap(heading + distance * curvature),
-        wrap(trailer + distance * sin(mid_heading - mid_trailer) / hitch_length),
+        pose.tractor_x + travel * cos(mid_heading),
+        pose.tractor_y + travel * sin(mid_heading),
+        wrap(heading + 2 * half_turn),
+        wrap(next_trailer),
     )
 
 
@@ -364,6 +371,73 @@ def _aisle_connector(start: Pose, goal: Pose, world: PlanningMap) -> list[Motion
     return None
 
 
+def _parallel_connector(start: Pose, goal: Pose, world: PlanningMap) -> list[Motion] | None:
+    """Fit a forward departure via the south aisle, then reverse it."""
+    if (
+        abs(wrap(start.tractor_heading - pi / 2)) > radians(5)
+        or abs(wrap(start.trailer_heading - pi / 2)) > radians(5)
+        or abs(goal.tractor_heading) > 1e-6
+        or start.tractor_y < 8
+    ):
+        return None
+    radius, offset, lead = 6.4, 9.0, 7.0
+    angle = radians(35)
+    diagonal = (offset - 2 * radius * (1 - cos(angle))) / sin(angle)
+    aisle_end = goal.tractor_x + lead + 2 * radius * sin(angle) + diagonal * cos(angle)
+    bend, bend_back, oversteer = 9.0, 6.35, radians(130)
+    bend_end_y = goal.tractor_y - offset + bend - (bend + bend_back) * cos(oversteer)
+    steer = atan(world.wheelbase / radius)
+    south_aisle = (
+        _split_motion(lead, 0.0)
+        + _split_motion(radius * angle, -steer)
+        + _split_motion(diagonal, 0.0)
+        + _split_motion(radius * angle, steer)
+        + _split_motion(12.5 - aisle_end, 0.0)
+    )
+    turn = _split_motion(bend * oversteer, atan(world.wheelbase / bend))
+    seed = (
+        south_aisle
+        + turn
+        + _split_motion(bend_back * (oversteer - pi / 2), -atan(world.wheelbase / bend_back))
+        + _split_motion(start.tractor_y - bend_end_y, 0.0)
+    )
+    initial = np.array([(motion.distance_m, motion.steering_rad) for motion in seed]).ravel()
+    # Fit the approach length, bend curvature, and final segment to the exact start pose.
+    adjustable = [0, 2 * (len(south_aisle) + len(turn) // 2) + 1, len(initial) - 2, len(initial) - 1]
+
+    def decode(params):
+        return [Motion(float(distance), float(steering)) for distance, steering in params.reshape(-1, 2)]
+
+    def expand(values):
+        params = initial.copy()
+        params[adjustable] = values
+        return params
+
+    def residual(values):
+        pose = goal
+        for motion in decode(expand(values)):
+            for sample, _ in _samples(pose, motion, world):
+                pose = sample
+        return (
+            pose.tractor_x - start.tractor_x, pose.tractor_y - start.tractor_y,
+            4 * wrap(pose.tractor_heading - start.tractor_heading),
+            4 * wrap(pose.trailer_heading - start.trailer_heading),
+        )
+
+    fit = root(residual, initial[adjustable], tol=1e-10)
+    departure = decode(expand(fit.x))
+    if not fit.success or any(move.distance_m < 0.12 or abs(move.steering_rad) > STEERING_LIMIT for move in departure):
+        return None
+    incoming = [Motion(-move.distance_m, move.steering_rad) for move in reversed(departure)]
+    candidate = _path(start, incoming, world, 0)
+    if candidate is None:
+        return None
+    ending = candidate.points[-1]
+    final = Pose(ending.tractor_x, ending.tractor_y, ending.tractor_heading, ending.trailer_heading)
+    position, angle = _end_errors(final, goal, world)
+    return incoming if position <= POSITION_TOLERANCE and angle <= HEADING_TOLERANCE else None
+
+
 def plan_path(sim: TruckTrailerSimulator, *, max_nodes: int = 30_000) -> Plan | None:
     """Plan from the current pose to the scene's static trailer-axle target."""
     target = sim.target_pose
@@ -403,7 +477,7 @@ def plan_path(sim: TruckTrailerSimulator, *, max_nodes: int = 30_000) -> Plan | 
                 return _path(start, connector, world, 0)
 
     if world.bounds:
-        connector = _aisle_connector(start, goal, world)
+        connector = _parallel_connector(start, goal, world) or _aisle_connector(start, goal, world)
         if connector:
             return _path(start, connector, world, 0)
     result = _search(start, goal, world, max_nodes)

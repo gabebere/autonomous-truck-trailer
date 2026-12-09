@@ -22,8 +22,8 @@ A local solver first tries centered reverse and a small set of pull-forward-and-
 | Case | Plan found | Approximate length |
 | --- | --- | ---: |
 | Straight | Yes | 7.50 m |
-| Offset left | Yes | 16.50 m |
-| Offset right | Yes | 16.48 m |
+| Offset left | Yes | 16.41 m |
+| Offset right | Yes | 16.46 m |
 | Angled | Yes | 12.94 m |
 | Narrow | Yes | 17.56 m |
 | Blocked | No. The nominal aligned goal intersects the padded footprint. | — |
@@ -36,22 +36,25 @@ The lot extends the bay 07 scene with a four-wall perimeter, two rows of contain
 
 ```sh
 python -m truck_trailer.planning lot-north --output lot-north.json
-mjpython -m truck_trailer.planning lot-north --preview
+mjpython -m truck_trailer.planning lot-parallel --preview
 mjpython -m truck_trailer --scene parking-lot --viewer \
   --start-x 24 --start-y 7.5
 ```
 
-Replace `lot-north` with `lot-south` or `lot-inner` to plan or preview a different start. The preview plays the reference poses in MuJoCo. Manual driving uses the physics simulator and the normal keyboard controls.
+Use `lot-parallel`, `lot-north`, `lot-south`, or `lot-inner` to plan or preview a different start. The preview plays the reference poses in MuJoCo. Manual driving uses the physics simulator and the normal keyboard controls.
 
 For the outer starts, the planner tries steering-arc lane changes based on the lateral offset from the docking axis. It refines each candidate and checks both footprints along it. If local candidates fail, Hybrid A* uses two-dimensional distance fields to guide its search around obstacles. Its state still includes both headings.
 
 | Start | Method used | Route | Final trailer position error |
 | --- | --- | ---: | ---: |
 | Inner aisle | Hybrid A* and terminal refinement | 22.50 m | <0.01 m |
-| North aisle | Steering-arc connector and refinement | 42.95 m | 0.013 m |
-| South aisle | Steering-arc connector and refinement | 42.95 m | 0.013 m |
+| North aisle | Steering-arc connector and refinement | 42.93 m | 0.007 m |
+| South aisle | Steering-arc connector and refinement | 42.93 m | 0.007 m |
+| Parallel to center barrier | Reversed departure through the south aisle | 58.97 m | <0.001 m |
 
-Every returned sample passed the static MuJoCo contact check. The north and south routes passed opposite sides of the barrier and ended at bay 07. These results measure geometric planning. Controller tracking remains a separate test.
+The parallel case starts with the tractor rear axle at (17.9, 12.4) m and both headings at 90°. The rig points north, parallel to the center barrier. The planner fits a forward departure from the bay to that pose, then reverses the motion sequence. A reversible midpoint update for the trailer lets the reversed reference follow the fitted departure. The resulting route backs through the south aisle to bay 07.
+
+Every returned sample passed the static MuJoCo contact check. These results measure geometric planning. Controller tracking remains a separate test.
 
 ## Controller interface
 

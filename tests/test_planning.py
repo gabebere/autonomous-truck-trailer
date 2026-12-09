@@ -77,3 +77,21 @@ class PlanningTests(unittest.TestCase):
             sim.reset(InitialState(tractor_x=29))
         with self.assertRaisesRegex(ValueError, "inside the parking lot"):
             sim.reset(InitialState(tractor_x=46))
+
+    def test_parallel_lot_start_reaches_bay(self):
+        case = PLANNING_CASES["lot-parallel"]
+        sim = TruckTrailerSimulator(case.scene)
+        self.addCleanup(sim.close)
+        start = sim.reset(case.start)
+        self.assertAlmostEqual(start.tractor_heading, radians(90))
+        self.assertAlmostEqual(start.trailer_heading, radians(90))
+        plan = plan_path(sim, max_nodes=0)
+        self.assertIsNotNone(plan)
+        self.assertLess(min(point.trailer_y for point in plan.points), -6)
+        end = plan.points[-1]
+        self.assertLess(hypot(end.trailer_x + 24.5, end.trailer_y), 0.05)
+        self.assertLess(abs(end.trailer_heading), radians(3))
+        for point in plan.points:
+            sim.reset(InitialState(
+                point.tractor_x, point.tractor_y, point.tractor_heading, point.trailer_heading,
+            ))

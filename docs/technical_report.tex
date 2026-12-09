@@ -11,7 +11,7 @@
 \fancyhf{}
 \fancyhead[L]{\small\color{muted} Autonomous Truck--Trailer}
 \fancyhead[R]{\small\color{muted} MuJoCo simulation}
-\fancyfoot[L]{\small\color{muted} Technical report \enspace / \enspace Revision 0.7}
+\fancyfoot[L]{\small\color{muted} Technical report \enspace / \enspace Revision 0.8}
 \fancyfoot[R]{\small\color{muted}\thepage}
 \setlength{\parindent}{0pt}
 \setlength{\parskip}{5pt}
@@ -184,8 +184,8 @@ The local solver tries a direct reverse or a pull-forward followed by a reverse.
 Case & Length (m) & Result\\
 \midrule
 Straight & 7.50 & Reference path found\\
-Offset left & 16.50 & Reference path found\\
-Offset right & 16.48 & Reference path found\\
+Offset left & 16.41 & Reference path found\\
+Offset right & 16.46 & Reference path found\\
 Angled & 12.94 & Reference path found\\
 Narrow & 17.56 & Reference path found\\
 Blocked & --- & Padded goal footprint intersects the barrier\\
@@ -205,10 +205,10 @@ mjpython -m truck_trailer.challenges --viewer \
 The graphical playback rate changes how fast simulation time passes on screen. The physics timestep and command limits use simulation time. The headless challenge runner prunes clearance comparisons when bounding-box separation exceeds the shortest distance already found.
 
 \subsection*{Enclosed container lot}
-Four perimeter walls enclose a \(63\unit{m}\) by \(36\unit{m}\) site. Container rows flank the aisles. A center barrier separates the north and south approaches to bay 07. The \(22.50\unit{m}\) inner-aisle reference uses Hybrid A*. Steering-arc connectors produce \(42.95\unit{m}\) routes from the north and south aisle starts. Both outer routes end within \(0.014\unit{m}\) of the trailer target. All three routes passed the static MuJoCo contact check at every returned sample.
+Four perimeter walls enclose a \(63\unit{m}\) by \(36\unit{m}\) site. A center barrier separates the approaches to bay 07. The inner route is \(22.50\unit{m}\). The north and south routes are \(42.93\unit{m}\). A fourth case starts the tractor and trailer parallel to the barrier, both at \(90^\circ\). It uses a \(58.97\unit{m}\) reverse route through the south aisle. All four routes passed the static MuJoCo contact check at every returned sample.
 
 \begin{verbatim}
-mjpython -m truck_trailer.planning lot-north --preview
+mjpython -m truck_trailer.planning lot-parallel --preview
 \end{verbatim}
 
 \end{document}
