@@ -10,6 +10,7 @@ from time import monotonic, sleep
 
 from .simulation import (
     CONTROL_PERIOD,
+    SCENE_NAMES,
     STEERING_LIMIT,
     VELOCITY_LIMITS,
     ControlCommand,
@@ -60,7 +61,7 @@ def drive_in_viewer(sim: TruckTrailerSimulator, start: InitialState, command: Co
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--scene", choices=("bench", "yard"), default="yard")
+    parser.add_argument("--scene", choices=SCENE_NAMES, default="yard")
     parser.add_argument("--seconds", type=float, default=5.0, help="Duration of a headless run")
     parser.add_argument("--velocity", type=float, default=0.0, help="Signed target speed in m/s")
     parser.add_argument("--steering-deg", type=float, default=0.0, help="Equivalent steer in degrees")

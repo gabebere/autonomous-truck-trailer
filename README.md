@@ -70,8 +70,11 @@ The example uses fixed commands from an aligned start. It exercises the simulato
 | [Vehicle and sensor assets](models/assets/) | Cab-over tractor, one-axle container trailer, hitch, actuators, and sensors |
 | [Mesh sources](models/assets/ASSETS.md) | Source models, licenses, and changes made for MuJoCo |
 | [Technical report](docs/technical_report.tex) | Geometry, physics assumptions, controls, sensor definitions, and verified results |
+| [Docking challenges](docs/docking_challenges.md) | Fixed starts, scoring, baseline results, and controller interface |
 
 The cab, wheels, trailer chassis, and containers use CC0 meshes fitted to the simulation geometry. Separate MuJoCo shapes handle contact. One axle with two free wheels supports the trailer, with its center 8 m behind the hitch. The ArUco board uses OpenCV's `DICT_4X4_50` pattern for ID 7. All scenes load from the files in the repository.
+
+Run the challenge baseline with `python -m truck_trailer.challenges`. On macOS, open a case for manual driving with `mjpython -m truck_trailer.challenges --viewer offset-left`.
 
 ## Run checks
 

@@ -10,6 +10,7 @@ from numpy.typing import NDArray
 
 
 SCENES = Path(__file__).resolve().parents[1] / "models" / "scenes"
+SCENE_NAMES = ("bench", "yard", "yard-narrow", "yard-blocked")
 CONTROL_PERIOD = 0.05
 ACTUATOR_PERIOD = 0.01
 VELOCITY_LIMITS = (-1.0, 3.0)
@@ -71,12 +72,32 @@ class CameraFrame:
     intrinsics: NDArray[np.float64]
 
 
+def _load_scene(scene: str) -> mujoco.MjModel:
+    if scene in ("bench", "yard"):
+        return mujoco.MjModel.from_xml_path(str(SCENES / f"{scene}.xml"))
+    if scene not in SCENE_NAMES:
+        raise ValueError(f"scene must be one of {', '.join(SCENE_NAMES)}")
+    spec = mujoco.MjSpec.from_file(str(SCENES / "yard.xml"))
+    if scene == "yard-narrow":
+        for side, sign in (("north", 1), ("south", -1)):
+            spec.body(f"{side}_container_group").pos[1] = sign * 2.82
+            guide = spec.geom(f"{side}_guide")
+            guide.pos[1] = sign * 1.53
+        spec.geom("bay_stop_line").size[1] = 1.53
+    else:
+        spec.worldbody.add_geom(
+            name="approach_blocker", type=mujoco.mjtGeom.mjGEOM_BOX,
+            pos=(-12.2, 0.4, 0.65), size=(0.18, 0.8, 0.65),
+            rgba=(0.85, 0.42, 0.11, 1), contype=1, conaffinity=2, group=0,
+            friction=(0.95, 0.005, 0.0001),
+        )
+    return spec.compile()
+
+
 class TruckTrailerSimulator:
     def __init__(self, scene: str = "yard"):
-        if scene not in ("bench", "yard"):
-            raise ValueError("scene must be 'bench' or 'yard'")
         self.scene = scene
-        self.model = mujoco.MjModel.from_xml_path(str(SCENES / f"{scene}.xml"))
+        self.model = _load_scene(scene)
         self.data = mujoco.MjData(self.model)
         self._ground = self.model.geom("ground").id
         self._wheel_ids = {self.model.geom(name).id for name in (

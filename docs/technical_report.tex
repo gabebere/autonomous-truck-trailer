@@ -11,7 +11,7 @@
 \fancyhf{}
 \fancyhead[L]{\small\color{muted} Autonomous Truck--Trailer}
 \fancyhead[R]{\small\color{muted} MuJoCo simulation}
-\fancyfoot[L]{\small\color{muted} Technical report \enspace / \enspace Revision 0.4}
+\fancyfoot[L]{\small\color{muted} Technical report \enspace / \enspace Revision 0.5}
 \fancyfoot[R]{\small\color{muted}\thepage}
 \setlength{\parindent}{0pt}
 \setlength{\parskip}{5pt}
@@ -99,7 +99,7 @@ The command prints the last observation as JSON. On macOS, open the viewer with 
 \toprule
 Call or field & Behavior\\
 \midrule
-\code{TruckTrailerSimulator} & Load \code{bench} or \code{yard}. Start from the origin at rest.\\
+\code{TruckTrailerSimulator} & Load the scene. Start from the origin at rest.\\
 \code{reset(InitialState(...))} & Set the tractor rear axle \(x,y\) and both headings at rest. Reject nonfinite poses, obstacle intersections, and initial articulation outside \(\pm60^\circ\). Return the first observation.\\
 \code{step(ControlCommand(...))} & Hold the command for \(0.05\unit{s}\) of simulation time. Return the new observation.\\
 \code{observe()} and \code{close()} & Read the current state without advancing time. Call \code{close()} to release the camera renderer.\\
@@ -137,10 +137,40 @@ Run the non-graphics checks with \code{python -m unittest discover -s tests -v}.
 TRUCK_TRAILER_TEST_RENDER=1 mjpython -m unittest discover -s tests -v
 \end{verbatim}
 
-Seven checks passed with Python 3.13.9 on Apple silicon macOS. Both scenes loaded with four tractor actuators. The checks verified driving and stopping, steering signs, one passive trailer axle, IMU and wheel-speed readouts, LiDAR hits on the barrier and a yard container, and collision detection.
+Nine checks passed with Python 3.13.9 on Apple silicon macOS. The checks verified driving and stopping, steering signs, one passive trailer axle, IMU and wheel-speed readouts, LiDAR hits, collision detection, and challenge outcomes.
 
 In the straight bay run, the tractor started at \(x=-15\unit{m}\) with zero yaw and articulation. It received \(-0.75\unit{m/s}\) for \(2\unit{s}\), then zero speed for \(2\unit{s}\). The final trailer axle position was about \(2.3\unit{mm}\) from the target. The tractor speed magnitude was about \(0.002\unit{m/s}\). The collision flag stayed clear. This is a simulated fixed-command run from an aligned start.
 
 The camera check detected marker 7 with an estimated depth of \(3.21\unit{m}\) from a known view at \(3.17\unit{m}\). The camera returned no detection on the empty bench. This check evaluates marker pose separately from the fixed-command bay run.
+
+\newpage
+\section{Docking challenges}
+The challenge runner evaluates six fixed starts with the same trailer axle goal in bay 07. The left and right offsets are mirror cases. The angled case starts with different tractor and trailer headings. The narrow scene moves the container faces to a spacing of \(3.20\unit{m}\). The blocked scene places a barrier across part of the approach. The barrier stays outside the parked footprint. All start and goal poses pass the contact check.
+
+\begin{verbatim}
+python -m truck_trailer.challenges
+python -m truck_trailer.challenges offset-left offset-right
+mjpython -m truck_trailer.challenges \
+    --viewer narrow
+\end{verbatim}
+
+The baseline commands reverse speed of \(0.75\unit{m/s}\) with centered steering for \(10\unit{s}\). It then requests a stop for up to \(2\unit{s}\). The runner ends a trial on contact, articulation above \(60^\circ\), target hold, or timeout. To meet the target, the trailer must stay within \(0.05\unit{m}\) and \(3^\circ\) of the goal for \(1\unit{s}\). Both axle centers must move at or below \(0.05\unit{m/s}\) throughout that interval.
+
+\begin{tabularx}{\linewidth}{@{}Y l r r r@{}}
+\toprule
+Case & Outcome & End error (m) & End yaw error & Min. clearance (m)\\
+\midrule
+Straight & Docked & 0.009 & \(0.002^\circ\) & 1.53\\
+Offset left & Contact & 6.14 & \(4.81^\circ\) & 0.00\\
+Offset right & Contact & 6.14 & \(4.80^\circ\) & 0.00\\
+Angled & Timeout & 0.92 & \(4.38^\circ\) & 0.39\\
+Narrow & Timeout & 0.22 & \(0.002^\circ\) & 0.13\\
+Blocked & Contact & 16.19 & \(0.00^\circ\) & 0.00\\
+\bottomrule
+\end{tabularx}
+
+Clearance is the smallest sampled separation in top view between any vehicle collision shape and a yard obstacle. The runner samples it at each \(50\unit{ms}\) control step and records peak articulation. MuJoCo reports contact at the finer physics step. The end errors describe the last observation before the runner exits.
+
+Pass a challenge and a controller function to \code{run\_challenge}. The controller receives the observation and target pose and returns a tractor command. The default timeout is \(35\unit{s}\). See \code{docs/docking\_challenges.md} for exact start poses.
 
 \end{document}
