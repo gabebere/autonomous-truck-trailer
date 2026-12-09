@@ -1,0 +1,31 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="320" viewBox="0 60 680 320" role="img" font-family="Helvetica, Arial, sans-serif">
+  <title>Truck turning center (bicycle model)</title>
+  <desc>The rear axle line and the front axle line, turned by the steering angle delta, meet at the turning center. The distance R from the rear axle to that point satisfies tan delta = L1 / R.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+  <rect width="680" height="380" fill="#ffffff"/>
+  <line x1="200" y1="300" x2="380" y2="300" stroke="#2C2C2A" stroke-width="2"/>
+  <line x1="200" y1="300" x2="200" y2="85.5" stroke="#5F5E5A" stroke-width="1" stroke-dasharray="5 4"/>
+  <line x1="380" y1="300" x2="200" y2="85.5" stroke="#5F5E5A" stroke-width="1" stroke-dasharray="5 4"/>
+  <polyline points="200,290 210,290 210,300" fill="none" stroke="#5F5E5A" stroke-width="1"/>
+  <line x1="182" y1="300" x2="218" y2="300" stroke="#2C2C2A" stroke-width="6" stroke-linecap="round"/>
+  <line x1="393.8" y1="288.4" x2="366.2" y2="311.6" stroke="#2C2C2A" stroke-width="6" stroke-linecap="round"/>
+  <line x1="380" y1="300" x2="450" y2="300" stroke="#888780" stroke-width="0.8" stroke-dasharray="4 3"/>
+  <line x1="380" y1="300" x2="433.6" y2="255" stroke="#888780" stroke-width="0.8" stroke-dasharray="4 3"/>
+  <path d="M 420 300 A 40 40 0 0 0 410.6 274.3" fill="none" stroke="#5F5E5A" stroke-width="0.8"/>
+  <text x="428" y="290" font-size="13" fill="#2C2C2A">δ</text>
+  <path d="M 200 125.5 A 40 40 0 0 0 225.7 116.1" fill="none" stroke="#5F5E5A" stroke-width="0.8"/>
+  <text x="214" y="146" font-size="13" fill="#2C2C2A">δ</text>
+  <circle cx="200" cy="85.5" r="4" fill="#BA7517"/>
+  <text x="212" y="80" font-size="13" fill="#2C2C2A">Turning center</text>
+  <text x="186" y="196" font-size="13" fill="#2C2C2A" text-anchor="end">R</text>
+  <circle cx="200" cy="300" r="3" fill="#2C2C2A"/>
+  <circle cx="380" cy="300" r="3" fill="#2C2C2A"/>
+  <text x="200" y="330" font-size="12" fill="#5F5E5A" text-anchor="middle">Rear axle (x, y)</text>
+  <text x="380" y="335" font-size="12" fill="#5F5E5A" text-anchor="middle">Front axle</text>
+  <text x="290" y="290" font-size="13" fill="#2C2C2A" text-anchor="middle">L₁</text>
+  <text x="340" y="365" font-size="14" fill="#2C2C2A" text-anchor="middle">tan δ = L₁ / R   ⟹   θ̇₁ = v / R = v·tan δ / L₁</text>
+</svg>
