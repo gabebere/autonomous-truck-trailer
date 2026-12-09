@@ -79,6 +79,8 @@ Run the challenge baseline with `python -m truck_trailer.challenges`. On macOS, 
 
 Export a reference path with `python -m truck_trailer.planning offset-left --output offset-left.json`. To speed up a viewer session, add `--playback-rate 4` for four times normal speed or `--playback-rate 0` for uncapped playback.
 
+Preview a planned route in the enclosed container lot on macOS with `mjpython -m truck_trailer.planning lot-north --preview`. The other lot starts are `lot-south` and `lot-inner`.
+
 ## Run checks
 
 ```sh

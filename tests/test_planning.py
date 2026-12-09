@@ -2,7 +2,7 @@ import unittest
 from math import hypot, radians
 
 from truck_trailer.challenges import CHALLENGES
-from truck_trailer.planning import plan_path
+from truck_trailer.planning import PLANNING_CASES, plan_path
 from truck_trailer.simulation import InitialState, TruckTrailerSimulator
 
 
@@ -47,3 +47,33 @@ class PlanningTests(unittest.TestCase):
         self.addCleanup(sim.close)
         sim.reset(case.start)
         self.assertIsNone(plan_path(sim))
+
+    def test_enclosed_parking_lot_routes(self):
+        for name, side in (("lot-inner", 0), ("lot-north", 1), ("lot-south", -1)):
+            with self.subTest(name=name):
+                case = PLANNING_CASES[name]
+                sim = TruckTrailerSimulator(case.scene)
+                self.addCleanup(sim.close)
+                sim.reset(case.start)
+                plan = plan_path(sim, max_nodes=1000)
+                self.assertIsNotNone(plan)
+                final = plan.points[-1]
+                self.assertLess(hypot(final.trailer_x + 24.5, final.trailer_y), 0.05)
+                self.assertLess(abs(final.trailer_heading), radians(3))
+                if side:
+                    crossing = min(plan.points, key=lambda point: abs(point.trailer_x - 13))
+                    self.assertGreater(side * crossing.trailer_y, 6.0)
+                else:
+                    self.assertGreater(plan.expanded_nodes, 0)
+                for point in plan.points:
+                    sim.reset(InitialState(
+                        point.tractor_x, point.tractor_y, point.tractor_heading, point.trailer_heading,
+                    ))
+
+    def test_enclosed_parking_lot_rejects_the_perimeter_and_outside(self):
+        sim = TruckTrailerSimulator("parking-lot")
+        self.addCleanup(sim.close)
+        with self.assertRaises(ValueError):
+            sim.reset(InitialState(tractor_x=29))
+        with self.assertRaisesRegex(ValueError, "inside the parking lot"):
+            sim.reset(InitialState(tractor_x=46))

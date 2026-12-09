@@ -1,18 +1,20 @@
 """Hybrid A* for a low-speed tractor and one on-axle passive trailer."""
 
 import argparse
+from bisect import bisect_left
 from dataclasses import asdict, dataclass
 from heapq import heappop, heappush
 from itertools import count
 import json
-from math import ceil, cos, hypot, pi, radians, sin, tan
+from math import atan, ceil, copysign, cos, hypot, isfinite, pi, radians, sin, sqrt, tan
 from pathlib import Path
+from time import monotonic, sleep
 
 import numpy as np
 from scipy.optimize import least_squares
 
-from .challenges import ARTICULATION_LIMIT, CHALLENGES, HEADING_TOLERANCE, POSITION_TOLERANCE
-from .simulation import STEERING_LIMIT, TruckTrailerSimulator
+from .challenges import ARTICULATION_LIMIT, CHALLENGES, Challenge, HEADING_TOLERANCE, POSITION_TOLERANCE
+from .simulation import InitialState, STEERING_LIMIT, TruckTrailerSimulator
 
 
 MOTION_LENGTH = 1.2
@@ -22,6 +24,12 @@ STEERS = tuple(STEERING_LIMIT * n / 3 for n in (-3, -2, -1, 0, 1, 2, 3))
 XY_RESOLUTION = 0.55
 YAW_RESOLUTION = radians(6)
 TRAILER_YAW_RESOLUTION = radians(4)
+GUIDANCE_RESOLUTION = 0.75
+PLANNING_CASES = CHALLENGES | {
+    "lot-inner": Challenge("lot-inner", "parking-lot", InitialState(6, 0)),
+    "lot-north": Challenge("lot-north", "parking-lot", InitialState(24, 7.5)),
+    "lot-south": Challenge("lot-south", "parking-lot", InitialState(24, -7.5)),
+}
 
 
 def wrap(angle: float) -> float:
@@ -102,11 +110,16 @@ class PlanningMap:
              float(sim.model.geom_size[i, 0]), float(sim.model.geom_size[i, 1]))
             for i in np.flatnonzero(sim.model.geom_contype == 1) if i != ground_id
         ]
+        self.bounds = sim.parking_bounds
 
     def is_clear(self, pose: Pose) -> bool:
         if abs(wrap(pose.tractor_heading - pose.trailer_heading)) > ARTICULATION_LIMIT:
             return False
         x, y = pose.tractor_x, pose.tractor_y
+        if self.bounds:
+            left, right, bottom, top = self.bounds
+            if not (left < x < right and bottom < y < top):
+                return False
         return self._clear_body(x, y, pose.trailer_heading, self.trailer) and all(
             self._clear_body(x, y, pose.tractor_heading, shape) for shape in self.tractor
         )
@@ -131,6 +144,66 @@ class PlanningMap:
                 continue
             return False
         return True
+
+
+class _YardGuidance:
+    """A two-dimensional distance field used to guide the articulated search."""
+
+    def __init__(self, world: PlanningMap, goal: Pose):
+        left, right, bottom, top = world.bounds
+        self.origin = (left, bottom)
+        x = np.arange(left, right, GUIDANCE_RESOLUTION)
+        y = np.arange(bottom, top, GUIDANCE_RESOLUTION)
+        blocked = np.zeros((len(y), len(x)), dtype=bool)
+        for ox, oy, half_x, half_y in world.obstacles:
+            blocked |= ((abs(x[None, :] - ox) <= half_x + 1.2)
+                        & (abs(y[:, None] - oy) <= half_y + 1.2))
+        self.costs = self._distance_field(blocked, goal.tractor_x, goal.tractor_y)
+        self.trailer_costs = self._distance_field(blocked, *goal.trailer_xy(world.hitch_length))
+        self.hitch_length = world.hitch_length
+
+    def _cell(self, x: float, y: float) -> tuple[int, int]:
+        left, bottom = self.origin
+        return round((y - bottom) / GUIDANCE_RESOLUTION), round((x - left) / GUIDANCE_RESOLUTION)
+
+    def _distance_field(self, blocked: np.ndarray, x: float, y: float) -> np.ndarray:
+        rows, columns = blocked.shape
+        start = self._cell(x, y)
+        costs = np.full_like(blocked, float("inf"), dtype=float)
+        if blocked[start]:
+            return costs
+        costs[start] = 0.0
+        queue = [(0.0, *start)]
+        moves = [(-1, 0), (1, 0), (0, -1), (0, 1), (-1, -1), (-1, 1), (1, -1), (1, 1)]
+        while queue:
+            cost, row, col = heappop(queue)
+            if cost > costs[row, col]:
+                continue
+            for dy, dx in moves:
+                r, c = row + dy, col + dx
+                if not (0 <= r < rows and 0 <= c < columns) or blocked[r, c]:
+                    continue
+                if dx and dy and (blocked[row, c] or blocked[r, col]):
+                    continue
+                revised = cost + GUIDANCE_RESOLUTION * (sqrt(2) if dx and dy else 1)
+                if revised < costs[r, c]:
+                    costs[r, c] = revised
+                    heappush(queue, (revised, r, c))
+        return costs
+
+    def estimate(self, pose: Pose, goal: Pose) -> float:
+        base = hypot(pose.tractor_x - goal.tractor_x, pose.tractor_y - goal.tractor_y)
+        distances = [base]
+        for costs, (x, y) in (
+            (self.costs, (pose.tractor_x, pose.tractor_y)),
+            (self.trailer_costs, pose.trailer_xy(self.hitch_length)),
+        ):
+            row, col = self._cell(x, y)
+            if 0 <= row < costs.shape[0] and 0 <= col < costs.shape[1] and isfinite(costs[row, col]):
+                distances.append(float(costs[row, col]))
+        alignment = abs(wrap(pose.tractor_heading - goal.tractor_heading))
+        trailer_alignment = abs(wrap(pose.trailer_heading - goal.trailer_heading))
+        return max(distances) + min(1.0, 8.0 / max(base, 0.1)) * (2.9 * alignment + 4.3 * trailer_alignment)
 
 
 def _advance(pose: Pose, distance: float, curvature: float, hitch_length: float) -> Pose:
@@ -247,6 +320,50 @@ def _refine(prefix: Pose, seed: list[Motion], goal: Pose, world: PlanningMap) ->
     return refined if position <= POSITION_TOLERANCE and yaw <= HEADING_TOLERANCE else None
 
 
+def _split_motion(distance: float, steering: float) -> list[Motion]:
+    if distance < 0.12:
+        return []
+    segments = ceil(distance / 2.5)
+    return [Motion(distance / segments, steering)] * segments
+
+
+def _aisle_connector(start: Pose, goal: Pose, world: PlanningMap) -> list[Motion] | None:
+    """Try reverse lane changes derived from the start and docking-axis offset."""
+    dx, dy = start.tractor_x - goal.tractor_x, start.tractor_y - goal.tractor_y
+    yaw = goal.tractor_heading
+    along = dx * cos(yaw) + dy * sin(yaw)
+    lateral = -dx * sin(yaw) + dy * cos(yaw)
+    if along <= 12.0 or abs(lateral) < 1.0:
+        return None
+    for radius_factor in (1.025, 1.36):
+        radius = radius_factor * world.wheelbase / tan(STEERING_LIMIT)
+        steering = copysign(atan(world.wheelbase / radius), lateral)
+        for degrees in (35, 45, 25):
+            angle = radians(degrees)
+            diagonal = (abs(lateral) - 2 * radius * (1 - cos(angle))) / sin(angle)
+            if diagonal < 0:
+                continue
+            advance = 2 * radius * sin(angle) + diagonal * cos(angle)
+            for lead in (7.0, 10.0, 4.0, 13.0):
+                tail = along - lead - advance
+                if tail < 0.5:
+                    continue
+                departure = (
+                    _split_motion(lead, 0.0)
+                    + _split_motion(radius * angle, steering)
+                    + _split_motion(diagonal, 0.0)
+                    + _split_motion(radius * angle, -steering)
+                    + _split_motion(tail, 0.0)
+                )
+                if _path(goal, departure, world, 0) is None:
+                    continue
+                incoming = [Motion(-motion.distance_m, motion.steering_rad) for motion in reversed(departure)]
+                refined = _refine(start, incoming, goal, world)
+                if refined:
+                    return refined
+    return None
+
+
 def plan_path(sim: TruckTrailerSimulator, *, max_nodes: int = 30_000) -> Plan | None:
     """Plan from the current pose to the scene's static trailer-axle target."""
     target = sim.target_pose
@@ -285,7 +402,17 @@ def plan_path(sim: TruckTrailerSimulator, *, max_nodes: int = 30_000) -> Plan | 
             if connector:
                 return _path(start, connector, world, 0)
 
+    if world.bounds:
+        connector = _aisle_connector(start, goal, world)
+        if connector:
+            return _path(start, connector, world, 0)
+    result = _search(start, goal, world, max_nodes)
+    return _path(start, result[0], world, result[1]) if result else None
+
+
+def _search(start: Pose, goal: Pose, world: PlanningMap, max_nodes: int) -> tuple[list[Motion], int] | None:
     root = _Node(start, None, None, 0.0)
+    guidance = _YardGuidance(world, goal) if world.bounds else None
     serial = count()
     queue = [(_heuristic(start, goal), next(serial), root)]
     costs = {_key(start, 0): 0.0}
@@ -312,47 +439,82 @@ def plan_path(sim: TruckTrailerSimulator, *, max_nodes: int = 30_000) -> Plan | 
                 if len(tail) >= 3:
                     refined = _refine(prefix.pose, tail[::-1], goal, world)
                     if refined:
-                        return _path(start, _motions_to(prefix) + refined, world, expanded)
+                        return _motions_to(prefix) + refined, expanded
         for gear in (-1, 1):
             for steering in STEERS:
                 motion = Motion(gear * MOTION_LENGTH, steering)
                 pose = _safe_end(node.pose, motion, world)
                 if pose is None:
                     continue
-                if abs(pose.tractor_x - goal.tractor_x) > 45 or abs(pose.tractor_y - goal.tractor_y) > 18:
+                if not world.bounds and (
+                    abs(pose.tractor_x - goal.tractor_x) > 45 or abs(pose.tractor_y - goal.tractor_y) > 18
+                ):
                     continue
                 cost = node.cost + MOTION_LENGTH + 0.12 * abs(steering) + (0.8 if direction == -gear else 0.0)
                 key = _key(pose, gear)
                 if cost >= costs.get(key, float("inf")):
                     continue
                 costs[key] = cost
-                priority = cost + 2.8 * _heuristic(pose, goal)
+                estimate = guidance.estimate(pose, goal) if guidance else _heuristic(pose, goal)
+                priority = cost + (4.0 if guidance else 2.8) * estimate
                 heappush(queue, (priority, next(serial), _Node(pose, motion, node, cost)))
     return None
+
+def _preview(sim: TruckTrailerSimulator, plan: Plan) -> None:
+    import mujoco.viewer
+
+    distances = [point.s_m for point in plan.points]
+    print("Reference-pose preview. Press Control-C or close the viewer to exit.", flush=True)
+    with mujoco.viewer.launch_passive(sim.model, sim.data) as viewer:
+        if sim.scene == "parking-lot":
+            with viewer.lock():
+                viewer.cam.lookat[:] = (-0.5, 0, 0)
+                viewer.cam.azimuth = 90
+                viewer.cam.elevation = -70
+                viewer.cam.distance = 79
+        start = monotonic()
+        previous = -1
+        while viewer.is_running():
+            index = bisect_left(distances, min(distances[-1], 4.0 * (monotonic() - start)))
+            if index != previous:
+                point = plan.points[index]
+                with viewer.lock():
+                    sim.reset(InitialState(
+                        point.tractor_x, point.tractor_y, point.tractor_heading, point.trailer_heading,
+                    ))
+                previous = index
+            viewer.sync()
+            sleep(0.02)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("case", choices=CHALLENGES)
+    parser.add_argument("case", choices=PLANNING_CASES)
     parser.add_argument("--output", type=Path, help="Write the path and motion segments to JSON")
+    parser.add_argument("--preview", action="store_true", help="Play the reference poses in MuJoCo")
     parser.add_argument("--max-nodes", type=int, default=30_000)
     args = parser.parse_args()
     if args.max_nodes < 0:
         parser.error("--max-nodes must be nonnegative")
-    challenge = CHALLENGES[args.case]
+    challenge = PLANNING_CASES[args.case]
     sim = TruckTrailerSimulator(challenge.scene)
     try:
         sim.reset(challenge.start)
         plan = plan_path(sim, max_nodes=args.max_nodes)
+        if plan is None:
+            parser.exit(2, f"No path found for {args.case} within the planner's search limits.\n")
+        payload = json.dumps(asdict(plan), indent=2)
+        if args.output:
+            args.output.write_text(payload + "\n")
+        elif not args.preview:
+            print(payload)
+        if args.preview:
+            try:
+                _preview(sim, plan)
+            except KeyboardInterrupt:
+                pass
     finally:
         sim.close()
-    if plan is None:
-        parser.exit(2, f"No path found for {args.case} within the planner's search limits.\n")
-    payload = json.dumps(asdict(plan), indent=2)
-    if args.output:
-        args.output.write_text(payload + "\n")
-    else:
-        print(payload)
 
 
 if __name__ == "__main__":

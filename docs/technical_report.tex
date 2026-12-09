@@ -11,7 +11,7 @@
 \fancyhf{}
 \fancyhead[L]{\small\color{muted} Autonomous Truck--Trailer}
 \fancyhead[R]{\small\color{muted} MuJoCo simulation}
-\fancyfoot[L]{\small\color{muted} Technical report \enspace / \enspace Revision 0.6}
+\fancyfoot[L]{\small\color{muted} Technical report \enspace / \enspace Revision 0.7}
 \fancyfoot[R]{\small\color{muted}\thepage}
 \setlength{\parindent}{0pt}
 \setlength{\parskip}{5pt}
@@ -203,5 +203,12 @@ mjpython -m truck_trailer.challenges --viewer \
 \end{verbatim}
 
 The graphical playback rate changes how fast simulation time passes on screen. The physics timestep and command limits use simulation time. The headless challenge runner prunes clearance comparisons when bounding-box separation exceeds the shortest distance already found.
+
+\subsection*{Enclosed container lot}
+Four perimeter walls enclose a \(63\unit{m}\) by \(36\unit{m}\) site. Container rows flank the aisles. A center barrier separates the north and south approaches to bay 07. The \(22.50\unit{m}\) inner-aisle reference uses Hybrid A*. Steering-arc connectors produce \(42.95\unit{m}\) routes from the north and south aisle starts. Both outer routes end within \(0.014\unit{m}\) of the trailer target. All three routes passed the static MuJoCo contact check at every returned sample.
+
+\begin{verbatim}
+mjpython -m truck_trailer.planning lot-north --preview
+\end{verbatim}
 
 \end{document}

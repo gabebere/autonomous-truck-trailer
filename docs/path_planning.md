@@ -30,6 +30,29 @@ A local solver first tries centered reverse and a small set of pull-forward-and-
 
 The blocked case is still a valid simulation challenge. A failed search or a rejected padded footprint is a statement about this planner and its settings.
 
+## Enclosed container lot
+
+The lot extends the bay 07 scene with a four-wall perimeter, two rows of containers, and marked aisles. The inside of the perimeter is 63 m by 36 m. The center barrier divides the approach into north and south routes.
+
+```sh
+python -m truck_trailer.planning lot-north --output lot-north.json
+mjpython -m truck_trailer.planning lot-north --preview
+mjpython -m truck_trailer --scene parking-lot --viewer \
+  --start-x 24 --start-y 7.5
+```
+
+Replace `lot-north` with `lot-south` or `lot-inner` to plan or preview a different start. The preview plays the reference poses in MuJoCo. Manual driving uses the physics simulator and the normal keyboard controls.
+
+For the outer starts, the planner tries steering-arc lane changes based on the lateral offset from the docking axis. It refines each candidate and checks both footprints along it. If local candidates fail, Hybrid A* uses two-dimensional distance fields to guide its search around obstacles. Its state still includes both headings.
+
+| Start | Method used | Route | Final trailer position error |
+| --- | --- | ---: | ---: |
+| Inner aisle | Hybrid A* and terminal refinement | 22.50 m | <0.01 m |
+| North aisle | Steering-arc connector and refinement | 42.95 m | 0.013 m |
+| South aisle | Steering-arc connector and refinement | 42.95 m | 0.013 m |
+
+Every returned sample passed the static MuJoCo contact check. The north and south routes passed opposite sides of the barrier and ended at bay 07. These results measure geometric planning. Controller tracking remains a separate test.
+
 ## Controller interface
 
 Call `plan_path(sim)` after resetting the selected challenge. The planner returns a `Plan` or `None`. Its points use world meters and radians, with forward along tractor heading. Both axle centers and both headings are included. `s_m` is cumulative traveled distance and increases in either gear. `direction` is 1 for forward, −1 for reverse, and 0 for the initial point. The direction and `steering_rad` describe the interval ending at that point. The `motions` array gives the same path as signed distance and steering segments.

@@ -10,7 +10,7 @@ from numpy.typing import NDArray
 
 
 SCENES = Path(__file__).resolve().parents[1] / "models" / "scenes"
-SCENE_NAMES = ("bench", "yard", "yard-narrow", "yard-blocked")
+SCENE_NAMES = ("bench", "yard", "yard-narrow", "yard-blocked", "parking-lot")
 CONTROL_PERIOD = 0.05
 ACTUATOR_PERIOD = 0.01
 VELOCITY_LIMITS = (-1.0, 3.0)
@@ -73,7 +73,7 @@ class CameraFrame:
 
 
 def _load_scene(scene: str) -> mujoco.MjModel:
-    if scene in ("bench", "yard"):
+    if scene in ("bench", "yard", "parking-lot"):
         return mujoco.MjModel.from_xml_path(str(SCENES / f"{scene}.xml"))
     if scene not in SCENE_NAMES:
         raise ValueError(f"scene must be one of {', '.join(SCENE_NAMES)}")
@@ -99,6 +99,15 @@ class TruckTrailerSimulator:
         self.scene = scene
         self.model = _load_scene(scene)
         self.data = mujoco.MjData(self.model)
+        self.parking_bounds = None
+        if scene == "parking-lot":
+            west, east, south, north = (
+                self.model.geom(f"perimeter_{side}") for side in ("west", "east", "south", "north")
+            )
+            self.parking_bounds = (
+                float(west.pos[0] + west.size[0]), float(east.pos[0] - east.size[0]),
+                float(south.pos[1] + south.size[1]), float(north.pos[1] - north.size[1]),
+            )
         self._ground = self.model.geom("ground").id
         self._wheel_ids = {self.model.geom(name).id for name in (
             "front_left_tire", "front_right_tire", "rear_left_tire",
@@ -129,6 +138,10 @@ class TruckTrailerSimulator:
         pose = (start.tractor_x, start.tractor_y, start.tractor_heading, start.trailer_heading)
         if not all(np.isfinite(pose)):
             raise ValueError("initial pose must be finite")
+        if self.parking_bounds:
+            left, right, bottom, top = self.parking_bounds
+            if not (left < start.tractor_x < right and bottom < start.tractor_y < top):
+                raise ValueError("initial tractor axle must lie inside the parking lot")
         hitch_angle = (start.trailer_heading - start.tractor_heading + pi) % (2 * pi) - pi
         if abs(hitch_angle) > radians(60):
             raise ValueError("initial articulation exceeds 60 degrees")
