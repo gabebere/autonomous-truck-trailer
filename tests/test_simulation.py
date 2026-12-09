@@ -65,6 +65,16 @@ class TruckTrailerSimulationTests(unittest.TestCase):
         self.assertLess(abs(fast_turn.steering_angle), radians(31))
         self.assertLessEqual(abs(self.sim.data.actuator("left_drive_motor").ctrl[0]), 12_000)
 
+    def test_imu_and_wheel_speed_readouts(self):
+        at_rest = self.run_for(ControlCommand(), 40)
+        np.testing.assert_allclose(at_rest.imu_angular_velocity, [0, 0, 0], atol=0.01)
+        np.testing.assert_allclose(at_rest.imu_specific_force, [0, 0, 9.81], atol=0.05)
+        turning = self.run_for(ControlCommand(1.0, radians(10)), 60)
+        self.assertEqual(len(turning.wheel_speeds), 6)
+        self.assertGreater(min(turning.wheel_speeds), 1.0)
+        self.assertGreater(turning.yaw_rate, 0.02)
+        self.assertEqual(turning.imu_angular_velocity[2], turning.yaw_rate)
+
     def test_yard_lidar_and_collision(self):
         yard = TruckTrailerSimulator("yard")
         self.addCleanup(yard.close)

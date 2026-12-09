@@ -11,7 +11,7 @@
 \fancyhf{}
 \fancyhead[L]{\small\color{muted} Autonomous Truck--Trailer}
 \fancyhead[R]{\small\color{muted} MuJoCo simulation}
-\fancyfoot[L]{\small\color{muted} Technical report \enspace / \enspace Revision 0.3}
+\fancyfoot[L]{\small\color{muted} Technical report \enspace / \enspace Revision 0.4}
 \fancyfoot[R]{\small\color{muted}\thepage}
 \setlength{\parindent}{0pt}
 \setlength{\parskip}{5pt}
@@ -102,6 +102,7 @@ Call or field & Behavior\\
 \code{TruckTrailerSimulator} & Load \code{bench} or \code{yard}. Start from the origin at rest.\\
 \code{reset(InitialState(...))} & Set the tractor rear axle \(x,y\) and both headings at rest. Reject nonfinite poses, obstacle intersections, and initial articulation outside \(\pm60^\circ\). Return the first observation.\\
 \code{step(ControlCommand(...))} & Hold the command for \(0.05\unit{s}\) of simulation time. Return the new observation.\\
+\code{observe()} and \code{close()} & Read the current state without advancing time. Call \code{close()} to release the camera renderer.\\
 \code{velocity\_cmd} & Signed speed target with a range of \([-1,3]\unit{m/s}\). Positive means forward.\\
 \code{steering\_cmd} & Equivalent front steering target in radians. Positive means left. The adapter limits its magnitude to \(30^\circ\) and slews the target at up to \(45^\circ\)/s.\\
 \code{target\_pose} & Return the yard target for the trailer axle as \(x,y,\theta\). The bench has no target.\\
@@ -110,7 +111,7 @@ Call or field & Behavior\\
 
 \newpage
 \section{Observations and docking sensors}
-Each observation contains the simulated axle poses, hitch articulation, actual signed longitudinal speed at the tractor rear axle, equivalent steering, and collision state. Angles use radians. Six wheel speeds use rad/s in front-left, front-right, rear-left, rear-right, trailer-left, trailer-right order. Positive wheel speed corresponds to forward rolling. The tractor IMU reports angular velocity in rad/s and specific force in \(\mathrm{m/s^2}\) in its local frame. Its vertical-axis gyro value supplies the yaw-rate field. All measurements come from the simulator. The implementation applies no sensor noise.
+Each observation contains simulation time, ground-truth axle poses, hitch articulation, signed longitudinal speed at the tractor rear axle, equivalent steering, and collision state. Angles use radians. Six wheel speeds use rad/s in front-left, front-right, rear-left, rear-right, trailer-left, trailer-right order. Positive wheel speed corresponds to forward rolling. The tractor IMU reports angular velocity in rad/s and specific force in \(\mathrm{m/s^2}\) in its local frame. Its vertical-axis gyro value supplies the yaw rate. The sensors are ideal. The LiDAR and camera sample on demand at the current simulation time.
 
 \begin{tabularx}{\linewidth}{@{}p{48mm}Y@{}}
 \toprule
@@ -136,10 +137,10 @@ Run the non-graphics checks with \code{python -m unittest discover -s tests -v}.
 TRUCK_TRAILER_TEST_RENDER=1 mjpython -m unittest discover -s tests -v
 \end{verbatim}
 
-The checks passed with Python 3.13.9 on Apple silicon macOS. Both scenes loaded with four tractor actuators. The tests verified standstill, forward and reverse driving, a commanded stop, steering in both directions, axle and hitch reference points, and the LiDAR and collision responses at the yard barrier.
+Seven checks passed with Python 3.13.9 on Apple silicon macOS. Both scenes loaded with four tractor actuators. The checks verified driving and stopping, steering signs, one passive trailer axle, IMU and wheel-speed readouts, LiDAR hits on the barrier and a yard container, and collision detection.
 
 In the straight bay run, the tractor started at \(x=-15\unit{m}\) with zero yaw and articulation. It received \(-0.75\unit{m/s}\) for \(2\unit{s}\), then zero speed for \(2\unit{s}\). The final trailer axle position was about \(2.3\unit{mm}\) from the target. The tractor speed magnitude was about \(0.002\unit{m/s}\). The collision flag stayed clear. This is a simulated fixed-command run from an aligned start.
 
-The camera check detected marker 7 with an estimated depth of \(3.21\unit{m}\) from a known view at \(3.17\unit{m}\). The camera returned no detection on the empty bench. The bay run uses the fixed speed sequence. The camera check evaluates marker pose separately.
+The camera check detected marker 7 with an estimated depth of \(3.21\unit{m}\) from a known view at \(3.17\unit{m}\). The camera returned no detection on the empty bench. This check evaluates marker pose separately from the fixed-command bay run.
 
 \end{document}
