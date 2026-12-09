@@ -1,0 +1,31 @@
+<mujocoinclude>
+  <compiler angle="radian" autolimits="true"/>
+  <option timestep="0.002" integrator="implicitfast" cone="elliptic" iterations="80"/>
+  <statistic center="-8 0 0" extent="28"/>
+  <visual>
+    <global azimuth="135" elevation="-27" offwidth="1280" offheight="720"/>
+    <headlight ambient="0.45 0.45 0.45" diffuse="0.55 0.55 0.55" specular="0 0 0"/>
+  </visual>
+  <asset>
+    <texture name="asphalt" type="2d" builtin="checker" rgb1=".17 .20 .23" rgb2=".20 .23 .26" width="256" height="256"/>
+    <material name="asphalt" texture="asphalt" texrepeat="1 1" texuniform="true" reflectance="0"/>
+  </asset>
+  <default>
+    <default class="environment">
+      <geom contype="1" conaffinity="2" group="0" friction="0.95 0.005 0.0001"/>
+    </default>
+    <default class="vehicle">
+      <geom contype="2" conaffinity="1" group="1" friction="1.05 0.005 0.0001"/>
+      <default class="tire">
+        <geom type="cylinder" size=".5 .16" euler="1.5707963268 0 0" rgba=".06 .075 .09 1"/>
+        <joint type="hinge" axis="0 1 0" damping="3" armature="1"/>
+      </default>
+      <default class="knuckle">
+        <joint type="hinge" axis="0 0 1" range="-.65 .65" damping="150" armature="1"/>
+      </default>
+    </default>
+    <default class="visual">
+      <geom contype="0" conaffinity="0" group="2"/>
+    </default>
+  </default>
+</mujocoinclude>

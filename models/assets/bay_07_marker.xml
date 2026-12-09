@@ -1,0 +1,33 @@
+<mujocoinclude>
+  <!-- OpenCV DICT_4X4_50, ID 7, one-cell black border, 0.8 m across. -->
+  <geom name="bay_07_marker_board" class="visual" type="box" pos="-29.98 0 2.1" size=".015 .53 .53" rgba="1 1 1 1"/>
+  <site name="bay_07_marker_center" type="box" pos="-29.959 0 2.1" size=".001 .4 .4" rgba="0 0 0 0"/>
+  <geom class="visual" type="box" pos="-29.96 -0.333333333 2.433333333" size=".001 .066666667 .066666667" rgba=".012 .012 .012 1"/>
+  <geom class="visual" type="box" pos="-29.96 -0.200000000 2.433333333" size=".001 .066666667 .066666667" rgba=".012 .012 .012 1"/>
+  <geom class="visual" type="box" pos="-29.96 -0.066666667 2.433333333" size=".001 .066666667 .066666667" rgba=".012 .012 .012 1"/>
+  <geom class="visual" type="box" pos="-29.96 0.066666667 2.433333333" size=".001 .066666667 .066666667" rgba=".012 .012 .012 1"/>
+  <geom class="visual" type="box" pos="-29.96 0.200000000 2.433333333" size=".001 .066666667 .066666667" rgba=".012 .012 .012 1"/>
+  <geom class="visual" type="box" pos="-29.96 0.333333333 2.433333333" size=".001 .066666667 .066666667" rgba=".012 .012 .012 1"/>
+  <geom class="visual" type="box" pos="-29.96 -0.333333333 2.300000000" size=".001 .066666667 .066666667" rgba=".012 .012 .012 1"/>
+  <geom class="visual" type="box" pos="-29.96 0.066666667 2.300000000" size=".001 .066666667 .066666667" rgba=".012 .012 .012 1"/>
+  <geom class="visual" type="box" pos="-29.96 0.200000000 2.300000000" size=".001 .066666667 .066666667" rgba=".012 .012 .012 1"/>
+  <geom class="visual" type="box" pos="-29.96 0.333333333 2.300000000" size=".001 .066666667 .066666667" rgba=".012 .012 .012 1"/>
+  <geom class="visual" type="box" pos="-29.96 -0.333333333 2.166666667" size=".001 .066666667 .066666667" rgba=".012 .012 .012 1"/>
+  <geom class="visual" type="box" pos="-29.96 -0.200000000 2.166666667" size=".001 .066666667 .066666667" rgba=".012 .012 .012 1"/>
+  <geom class="visual" type="box" pos="-29.96 0.066666667 2.166666667" size=".001 .066666667 .066666667" rgba=".012 .012 .012 1"/>
+  <geom class="visual" type="box" pos="-29.96 0.200000000 2.166666667" size=".001 .066666667 .066666667" rgba=".012 .012 .012 1"/>
+  <geom class="visual" type="box" pos="-29.96 0.333333333 2.166666667" size=".001 .066666667 .066666667" rgba=".012 .012 .012 1"/>
+  <geom class="visual" type="box" pos="-29.96 -0.333333333 2.033333333" size=".001 .066666667 .066666667" rgba=".012 .012 .012 1"/>
+  <geom class="visual" type="box" pos="-29.96 0.333333333 2.033333333" size=".001 .066666667 .066666667" rgba=".012 .012 .012 1"/>
+  <geom class="visual" type="box" pos="-29.96 -0.333333333 1.900000000" size=".001 .066666667 .066666667" rgba=".012 .012 .012 1"/>
+  <geom class="visual" type="box" pos="-29.96 -0.200000000 1.900000000" size=".001 .066666667 .066666667" rgba=".012 .012 .012 1"/>
+  <geom class="visual" type="box" pos="-29.96 -0.066666667 1.900000000" size=".001 .066666667 .066666667" rgba=".012 .012 .012 1"/>
+  <geom class="visual" type="box" pos="-29.96 0.200000000 1.900000000" size=".001 .066666667 .066666667" rgba=".012 .012 .012 1"/>
+  <geom class="visual" type="box" pos="-29.96 0.333333333 1.900000000" size=".001 .066666667 .066666667" rgba=".012 .012 .012 1"/>
+  <geom class="visual" type="box" pos="-29.96 -0.333333333 1.766666667" size=".001 .066666667 .066666667" rgba=".012 .012 .012 1"/>
+  <geom class="visual" type="box" pos="-29.96 -0.200000000 1.766666667" size=".001 .066666667 .066666667" rgba=".012 .012 .012 1"/>
+  <geom class="visual" type="box" pos="-29.96 -0.066666667 1.766666667" size=".001 .066666667 .066666667" rgba=".012 .012 .012 1"/>
+  <geom class="visual" type="box" pos="-29.96 0.066666667 1.766666667" size=".001 .066666667 .066666667" rgba=".012 .012 .012 1"/>
+  <geom class="visual" type="box" pos="-29.96 0.200000000 1.766666667" size=".001 .066666667 .066666667" rgba=".012 .012 .012 1"/>
+  <geom class="visual" type="box" pos="-29.96 0.333333333 1.766666667" size=".001 .066666667 .066666667" rgba=".012 .012 .012 1"/>
+</mujocoinclude>

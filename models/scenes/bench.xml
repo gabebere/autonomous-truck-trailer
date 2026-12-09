@@ -1,0 +1,12 @@
+<mujoco model="tractor-trailer test bench">
+  <include file="../assets/settings.xml"/>
+  <worldbody>
+    <light pos="0 0 22" dir="0 0 -1" diffuse=".5 .5 .5"/>
+    <geom name="ground" class="environment" type="plane" size="0 0 .2" material="asphalt"/>
+    <body name="tractor">
+      <include file="../assets/tractor.xml"/>
+      <include file="../assets/trailer.xml"/>
+    </body>
+  </worldbody>
+  <include file="../assets/actuators.xml"/>
+</mujoco>
