@@ -1,0 +1,332 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=23mm,headheight=14pt]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern,microtype}
+\usepackage{amsmath,amssymb,booktabs,tabularx,array}
+\usepackage{xcolor,tikz,fancyhdr}
+\usetikzlibrary{arrows.meta}
+\usepackage[colorlinks=true,linkcolor=blue!45!black,urlcolor=blue!45!black]{hyperref}
+
+\definecolor{ink}{HTML}{19273A}
+\definecolor{accent}{HTML}{166663}
+\definecolor{muted}{HTML}{536477}
+\hypersetup{pdftitle={Autonomous Truck--Trailer Technical Report},
+pdfsubject={Proposed design and verification plan}}
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\small\color{muted} Autonomous Truck--Trailer}
+\fancyhead[R]{\small\color{muted} Technical report}
+\fancyfoot[L]{\small\color{muted} Revision 0.1 \enspace / \enspace 9 December 2026}
+\fancyfoot[R]{\small\color{muted}\thepage}
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{5pt}
+\setlength{\tabcolsep}{5pt}
+\renewcommand{\arraystretch}{1.13}
+\newcolumntype{Y}{>{\raggedright\arraybackslash}X}
+\newcommand{\code}[1]{\texttt{#1}}
+\newcommand{\wrap}{\operatorname{wrap}}
+\newcommand{\norm}[1]{\lVert #1\rVert}
+\newcommand{\degree}{^{\circ}}
+
+\begin{document}
+{\color{accent}\sffamily\bfseries DESIGN BASELINE \enspace / \enspace REVISION 0.1}\par
+\vspace{3mm}
+{\color{ink}\sffamily\bfseries\fontsize{32}{36}\selectfont Autonomous Truck--Trailer\par}
+{\color{muted}\sffamily\Large Motion planning, control, and precision docking\par}
+\vspace{4mm}
+
+\section{Project vision}
+Build an autonomous tractor that transports a passive, wheeled cargo trailer in a simulated container yard. The operator selects a loading bay. The tractor drives to the bay approach, then reverses the trailer into the bay. The mission ends when the trailer holds the required pose at rest.
+
+The tractor supplies all steering and propulsion. The trailer has one axle with freely rotating wheels. A passive hitch connects the trailer to the tractor. The trailer may carry sensors. The first demonstration uses a predefined route, simulator state feedback, and a straight reverse maneuver. Angled bays, obstacle recovery, and camera-guided docking extend that demonstration.
+
+\subsection*{Status and revision record}
+\begin{tabularx}{\linewidth}{@{}p{29mm}Y@{}}
+\toprule
+Status & Meaning in this report\\
+\midrule
+Proposed & Design, model, interface, or test for team review. All technical baselines and numerical targets in this revision have this status.\\
+Implemented & A repository commit contains the feature. Record the commit and entry point here. The repository baseline (\code{652f61b}) contains the README only.\\
+Verified & A recorded test meets a defined criterion. Record the scenario, configuration, result, and evidence path here. No vehicle test results are recorded in this revision.\\
+\bottomrule
+\end{tabularx}
+
+\textbf{0.1 --- 9 December 2026.} Record the design handoff from the project discussion. Establish a common geometry, interfaces, and a verification plan.
+
+Update the revision when a shared parameter or interface changes. Record the owner and reason for each change. Keep failed results with their run settings. Use short sentences, active voice, and defined terms. This editorial approach takes inspiration from ASD-STE100.
+
+\subsection*{Report map}
+\begin{tabularx}{\linewidth}{@{}Y r@{}}
+\ref{sec:geometry}\quad \hyperref[sec:geometry]{Vehicle geometry and shared parameters} & \pageref{sec:geometry}\\
+\ref{sec:model}\quad \hyperref[sec:model]{Analytical model} & \pageref{sec:model}\\
+\ref{sec:sim}\quad \hyperref[sec:sim]{Independent physics simulation and resources} & \pageref{sec:sim}\\
+\ref{sec:api}\quad \hyperref[sec:api]{Commands, observations, and sensors} & \pageref{sec:api}\\
+\ref{sec:docking}\quad \hyperref[sec:docking]{Docking, planning, and control} & \pageref{sec:docking}\\
+\ref{sec:verify}\quad \hyperref[sec:verify]{Independent verification experiments} & \pageref{sec:verify}\\
+\ref{sec:accept}\quad \hyperref[sec:accept]{Work split, milestones, and acceptance} & \pageref{sec:accept}\\
+\end{tabularx}
+
+\newpage
+\section{Vehicle geometry and shared parameters}\label{sec:geometry}
+The tractor has front Ackermann steering and one effective rear drive axle. The on-axle hitch lies at the tractor rear axle center in the horizontal plane. The hitch permits yaw. The trailer uses one non-steering axle. This geometry gives the first model one effective rolling constraint per axle.
+
+\begin{center}
+\begin{tikzpicture}[x=0.87cm,y=0.87cm,>=Latex,font=\small]
+  \begin{scope}[rotate=15]
+    \draw[fill=accent!10,draw=accent,thick] (-6.1,-.78) rectangle (-.5,.78);
+    \draw[thick,ink] (-4.45,-1.03)--(-4.45,1.03);
+    \foreach \y in {-1.04,.81}
+      \draw[fill=ink] (-4.71,\y) rectangle (-4.19,\y+.23);
+    \draw[thick,ink] (-.5,0)--(0,0);
+    \draw[->,accent,thick] (-4.45,0)--(-2.4,0) node[above,midway] {$\theta_t$};
+    \fill[ink] (-4.45,0) circle (2pt);
+    \node[below] at (-4.45,-1.07) {$P_t$};
+    \draw[<->,muted] (-4.45,-1.66)--(0,-1.66) node[midway,fill=white] {$L_t$};
+    \draw[muted] (-4.45,-1.23)--(-4.45,-1.79) (0,-.22)--(0,-1.79);
+  \end{scope}
+  \draw[fill=blue!8,draw=ink,thick] (-.29,-.74) rectangle (2.95,.74);
+  \draw[thick,ink] (0,-1.03)--(0,1.03) (2.35,-1.03)--(2.35,1.03);
+  \foreach \x in {0,2.35}
+    \foreach \y in {-1.04,.81}
+      \draw[fill=ink] (\x-.25,\y) rectangle (\x+.25,\y+.23);
+  \draw[->,ink,thick] (0,0)--(3.72,0) node[right] {$\theta_c$ direction};
+  \filldraw[fill=white,draw=ink,thick] (0,0) circle (3pt);
+  \node[above] at (0,1.07) {$P_c=H$};
+  \draw[<->,muted] (0,-1.38)--(2.35,-1.38) node[midway,fill=white] {$L_c$};
+  \draw[muted] (0,-1.05)--(0,-1.52) (2.35,-1.05)--(2.35,-1.52);
+\end{tikzpicture}
+
+{\small Top view with articulation. Wheels shown at zero steer. Geometry is schematic.}
+\end{center}
+
+\textbf{Coordinates.} Use a right-handed world frame with \(z\) up. Measure yaw from world \(+x\), positive counterclockwise. Each body frame has \(x\) forward, \(y\) left, and \(z\) up. Put its origin at the ground projection of the reference axle center. Use \(P_c\) for the tractor rear axle, \(P_t\) for the trailer axle, and \(H\) for the horizontal hitch position. The headings are \(\theta_c\) and \(\theta_t\). Define \(\beta=\wrap(\theta_c-\theta_t)\) and wrap angles to \([-\pi,\pi)\). Positive speed means forward. Positive equivalent steering means left. Use SI units and radians in data and code.
+
+{\small
+\begin{tabularx}{\linewidth}{@{}Y l r Y l r@{}}
+\toprule
+Geometry or mass & Symbol & Initial value & Geometry or limit & Symbol & Initial value\\
+\midrule
+Tractor wheelbase & \(L_c\) & \(3.6\,\mathrm{m}\) & Trailer body length & \(\ell_t\) & \(12\,\mathrm{m}\)\\
+Hitch to trailer axle & \(L_t\) & \(8.0\,\mathrm{m}\) & Tire track width & \(T\) & \(2.0\,\mathrm{m}\)\\
+Hitch offset, rearward & \(d_h\) & \(0\,\mathrm{m}\) & Wheel radius & \(r\) & \(0.5\,\mathrm{m}\)\\
+Tractor body width & \(W_c\) & \(2.5\,\mathrm{m}\) & Max. steering magnitude & \(\delta_{\max}\) & \(30\degree\)\\
+Trailer body width & \(W_t\) & \(2.5\,\mathrm{m}\) & Max. operating articulation & \(\beta_{\max}\) & \(60\degree\)\\
+Tractor mass & \(m_c\) & \(7000\,\mathrm{kg}\) & Max. forward speed & \(v_F\) & \(3\,\mathrm{m/s}\)\\
+Loaded trailer mass & \(m_t\) & \(15000\,\mathrm{kg}\) & Max. reverse speed magnitude & \(v_R\) & \(1\,\mathrm{m/s}\)\\
+\bottomrule
+\end{tabularx}
+}
+
+Use these illustrative full-scale values in the first design review. Share the approved values in \code{configs/vehicle.yaml}. Before the physics baseline, record body overhangs, hitch height, axle loads, centers of mass, inertias, tire friction, joint ranges, and collision dimensions. Agree on steering rate, drive torque, and braking limits before controller integration. Record the source and units of every value.
+
+\newpage
+\section{Analytical model}\label{sec:model}
+Assume rigid bodies, a level plane, low speed, and no lateral tire slip. Use a bicycle approximation for the tractor. Let \(\mathbf p_c=(x_c,y_c)^T\) and \(\mathbf p_t=(x_t,y_t)^T\) be the reference positions. The state is \(\mathbf x=(x_c,y_c,\theta_c,\theta_t)^T\). Use measured signed rear-axle longitudinal speed \(v\) and measured equivalent steering angle \(\delta\) as inputs for kinematic verification.
+
+Define \(\mathbf e_i=(\cos\theta_i,\sin\theta_i)^T\) and \(\mathbf n_i=(-\sin\theta_i,\cos\theta_i)^T\), for \(i=c,t\). Define the hitch and trailer positions by
+\[
+\mathbf p_h=\mathbf p_c-d_h\mathbf e_c,\qquad
+\mathbf p_t=\mathbf p_h-L_t\mathbf e_t .
+\]
+The no-slip constraint is \(\mathbf n_t^T\dot{\mathbf p}_t=0\). Differentiate the positions and project the hitch velocity onto the trailer's lateral axis. This gives
+\begin{align}
+\dot{\mathbf p}_c &= v\mathbf e_c,
+&
+\omega_c=\dot{\theta}_c &= \frac{v}{L_c}\tan\delta ,
+\label{eq:tractor}\\
+\dot{\theta}_t &= \frac{v\sin\beta-d_h\omega_c\cos\beta}{L_t},
+&
+\dot{\beta} &= \omega_c-\dot{\theta}_t .
+\label{eq:trailer}
+\end{align}
+The articulation-rate equation applies away from the wrap discontinuity. With the baseline on-axle hitch, \(d_h=0\), so \(\dot{\theta}_t=(v/L_t)\sin\beta\). The tractor yaw rate and hitch position determine trailer motion.
+
+\subsection*{Straight-line stability and turning check}
+At zero steer, \(\dot{\beta}=-(v/L_t)\sin\beta\). Near \(\beta=0\) at constant speed,
+\[
+\beta(t)\simeq \beta(0)\exp(-vt/L_t).
+\]
+Forward motion reduces small articulation errors. Reverse motion increases them. A straight reverse test must start with a nonzero articulation angle to measure this effect. In a steady on-axle turn with nonzero speed, the small-articulation equilibrium branch satisfies \(\sin\beta=L_t\tan\delta/L_c\). Use a small steering input for this test. With the proposed geometry, \(10\degree\) gives a rear-axle turn radius of about \(20.4\,\mathrm{m}\) and a forward equilibrium articulation of about \(23.1\degree\). These are model predictions.
+
+\subsection*{Steering and wheel targets}
+Let \(\kappa=\tan\delta/L_c\). Use the front track width \(T_f=T\) in the baseline. With positive \(y\) to the left, set the individual front steering targets to
+\[
+\delta_L=\arctan\!\left(\frac{L_c\kappa}{1-T_f\kappa/2}\right),
+\qquad
+\delta_R=\arctan\!\left(\frac{L_c\kappa}{1+T_f\kappa/2}\right).
+\]
+Use this form within the proposed steering range, where both denominators are positive. A left turn gives a larger steer angle at the left front wheel. The zero-steer case gives zero at both wheels. Recover measured \(\delta\) by estimating \(\kappa\) from the actual left and right knuckle angles using the inverse of these relations. Log disagreement between the two estimates.
+
+For nominal rear-wheel speed targets, use \(\omega_{L,R}^{\rm wheel}=v_{\rm cmd}(1\mp T_r\kappa_{\rm meas}/2)/r\), with \(T_r=T\) initially. The low-level servo uses these targets and applies bounded drive torque. Define positive wheel rotation as forward rolling at the API boundary.
+
+\newpage
+\section{Independent physics simulation and resources}\label{sec:sim}
+Use MuJoCo and Python for the primary simulator. Use MuJoCo XML (MJCF) to define rigid bodies, wheel and steering joints, mass properties, and collision geometry. Use a flat ground plane, a free tractor base, wheel-ground contacts, and a passive yaw hinge at the hitch. Attach an unpowered spin joint to each trailer wheel. Use ground forces and hitch reactions to move the trailer.
+
+Build the simulator and analytical model separately. Both may read the same versioned geometry and initial conditions. MuJoCo advances the vehicle through its solver and actuator forces. The analytical model integrates Equations~\eqref{eq:tractor}--\eqref{eq:trailer} in a separate process or module. Initialize the base and hitch from the requested pose. After reset, advance the physics through actuator commands only. Check the joint sign against the public \(\beta\) convention. A trailer-relative positive yaw hinge typically reports \(-\beta\) with these body axes.
+
+\subsection*{Bring-up sequence}
+\begin{enumerate}
+\item Build box chassis and cylindrical collision wheels. Define body inertias explicitly or derive them from documented mass properties. Check static support, axle loads, initial penetration, and clearance at the hitch.
+\item Add front steering servos and rear drive motors. Confirm steering and drive signs at low speed. Record actual steering, speed, torque, and contact data in headless runs.
+\item Add four scenes in order. Use an empty test bench, a straight or angled parking bay, an obstacle course, then a container yard with marked loading bays.
+\item Add optional visual meshes to the tested rigid bodies. Disable collision participation for these meshes. Use explicit inertias or exclude the visual groups from inertia inference. Re-run a baseline test after each asset change.
+\end{enumerate}
+
+\subsection*{Simulator and asset references}
+\begin{tabularx}{\linewidth}{@{}p{50mm}Y@{}}
+\toprule
+Resource & Intended use\\
+\midrule
+\href{https://mujoco.readthedocs.io/en/stable/XMLreference.html}{MuJoCo XML reference} and \href{https://mujoco.readthedocs.io/en/stable/python.html}{Python API}
+& Define joints, actuators, contacts, and sensors. Use Python to run tests and render camera frames.\\
+\href{https://github.com/Neobotics-Foundation-Inc/neoracer-mujoco}{NeoRacer MuJoCo}
+& Study Ackermann steering, actuators, and vehicle validation. The repository identifies a GPL-3.0 license. Review reuse terms before copying code.\\
+\href{https://github.com/projectchrono/chrono/blob/main/src/chrono_models/vehicle/README.md}{Project Chrono vehicle library}
+& Study the Kraz tractor and Krone semi-trailer examples. Consider Chrono for a later vehicle-specific simulation.\\
+\href{https://mvsimulator.readthedocs.io/en/latest/world_joints.html}{MVSim joints} and \href{https://mvsimulator.readthedocs.io/en/latest/vehicles.html}{vehicles}
+& Review joint and vehicle definitions. Consider MVSim for a planar comparison.\\
+\href{https://github.com/KomasaQi/Carla-Truck-Trailer}{CARLA Truck-Trailer}
+& Review truck and trailer appearance and sensor placement. Check the terms of each asset before reuse.\\
+\href{https://kenney.nl/assets/car-kit}{Kenney Car Kit} and \href{https://kenney.nl/assets/factory-kit}{Factory Kit}
+& CC0 candidates for vehicle and industrial yard scenery. Check fit and scale.\\
+\href{https://github.com/google-deepmind/mujoco_menagerie}{MuJoCo Menagerie}
+& Review MJCF structure and mesh organization. Check model-specific terms.\\
+\bottomrule
+\end{tabularx}
+
+Record asset origin, version, units, scale, and license with each imported file. Start with primitives so the test bench can run before asset selection.
+
+\newpage
+\section{Commands, observations, and sensors}\label{sec:api}
+The mission input is a bay identifier and the desired trailer axle pose \(g=(x_t^*,y_t^*,\theta_t^*)\) in world coordinates. A controller reads an observation and the mission target. It returns a tractor command. Keep all conversions from command to drive torque and steering actuation inside the simulator adapter.
+
+{\small
+\begin{verbatim}
+sim = TruckTrailerSimulator(config)
+observation = sim.reset(initial_state)
+while not sim.is_finished():
+    command = controller.compute(observation, target_pose)
+    observation = sim.step(command)
+\end{verbatim}
+}
+\code{reset} returns the first observation at simulation time zero after initial state setup. The input specifies the tractor axle position, both headings, and any initial speed and steering. Derive the trailer axle position from the hitch geometry. Reject intersecting initial states. \code{step} holds a command for one controller period and returns an observation at the end. The adapter rejects invalid fields and uses a bounded stop for stale or invalid commands. A mission supervisor supplies completion, collision, timeout, and fault conditions. Rendering is optional and does not advance time.
+
+{\small
+\begin{tabularx}{\linewidth}{@{}p{46mm}p{18mm}Y@{}}
+\toprule
+Field & Unit & Definition or source\\
+\midrule
+\code{velocity\_cmd}, \code{steering\_cmd} & m/s, rad & Finite signed speed and equivalent steer targets. Apply speed, angle, and rate limits. Steer with front joints and propel with rear drive motors.\\
+\code{time} & s & Simulation timestamp. Sensor packets carry their own acquisition times and validity.\\
+\code{tractor\_x}, \code{tractor\_y}, \code{tractor\_heading}
+ & m, rad & Tractor rear axle pose. Use simulator state during bring-up, then a localization estimate.\\
+\code{trailer\_x}, \code{trailer\_y}, \code{trailer\_heading}
+ & m, rad & Trailer axle pose. Compute from tractor pose, estimated articulation, and shared geometry in sensor mode.\\
+\code{articulation\_angle}, \code{steering\_angle}
+ & rad & Hitch encoder and equivalent front steering estimate. Apply the public angle conventions.\\
+\code{velocity}, \code{yaw\_rate} & m/s, rad/s & Signed longitudinal speed at the tractor rear axle and tractor yaw rate. Use odometry and an inertial measurement unit (IMU) in sensor mode.\\
+\code{collision} & bool & Safety event from monitored contacts in the simulation harness. Record colliding bodies and event time.\\
+Optional sensor packet & varies & Wheel speeds (rad/s), IMU data (rad/s and m/s\(^2\)), RGB image, or LiDAR ranges (m). Include the frame and acquisition time.\\
+\bottomrule
+\end{tabularx}
+}
+
+Start with state feedback and ideal joint readouts. Add quantization and bias to encoders, and bias and drift to the IMU. Start obstacle checks from the known map, then add LiDAR raycasts. Use simulated RGB images for docking. Keep a separate ground-truth log for evaluation. In sensor mode the controller gets estimates, sensor packets, and supervisor events through its public interface. Missing estimates carry an invalid flag.
+
+\textbf{Initial rates.} Physics \(500\,\mathrm{Hz}\), actuator loop and state measurements \(100\,\mathrm{Hz}\), controller \(20\,\mathrm{Hz}\), camera \(15\)--\(30\,\mathrm{Hz}\), LiDAR \(10\,\mathrm{Hz}\). Plan on demand. Use simulation time and hold each sample until its replacement. Check timestep convergence before freezing the rates.
+
+\newpage
+\section{Docking, planning, and control}\label{sec:docking}
+\subsection*{Vision-based docking}
+Place a surveyed ArUco marker at each bay. Give each marker its own identifier and record its size and pose relative to the desired trailer axle pose. Mount a rear-facing camera on the trailer. Calibrate camera intrinsics and the rigid transform from the trailer axle frame to the camera. Convert the simulator camera axes to the OpenCV optical convention. Use the known marker size and image corners to estimate pose with OpenCV. \href{https://docs.opencv.org/4.x/d5/dae/tutorial_aruco_detection.html}{OpenCV ArUco reference.}
+
+Use \({}^{A}T_B\) to map coordinates in frame \(B\) into frame \(A\). Let \(C\) be the camera, \(M\) the marker, \(D\) the desired trailer frame, and \(T\) the current trailer frame. Compose the transforms at image acquisition time.
+\[
+{}^{T}T_D
+   = {}^{T}T_C\,{}^{C}T_M\,{}^{M}T_D .
+\]
+Extract planar offset and yaw in the trailer frame. Use the relative pose during the final low-speed approach. Require the assigned marker ID, positive depth, and a valid pose with a bounded reprojection error. Set the frame age and pose quality limits before the test. Stop on prolonged loss of a valid target. Resume after reacquisition and a new clearance check. Log pose and latency errors against simulator ground truth. Test lighting, viewpoint, occlusion, and an incorrect marker ID.
+
+\subsection*{Control objectives}
+Start with feedback for straight reversing and articulation stabilization. Track a predefined feasible path for the first demonstration. Use nonlinear model predictive control (NMPC) as the next controller. Add articulated Hybrid A* as an optional planner. Its motion primitives use the tractor and trailer headings and include forward and reverse motion. Replan from the current articulated pose when a route is blocked.
+
+Use \(e_{\theta,k}=\wrap(\theta_{t,k}-\theta_{t,k}^{\rm ref})\), command vector \(\mathbf u_k=(v_{{\rm cmd},k},\delta_{{\rm cmd},k})^T\), and command change \(\Delta\mathbf u_k=\mathbf u_k-\mathbf u_{k-1}\). A proposed NMPC objective over \(N\) steps is
+\begin{align*}
+J ={}& \sum_{k=0}^{N}
+ \left(w_p\norm{\mathbf p_{t,k}-\mathbf p_{t,k}^{\rm ref}}^2
+       + w_\theta e_{\theta,k}^2+w_\beta\beta_k^2\right)\\
+ &+\sum_{k=0}^{N-1}
+ \left(\mathbf u_k^T R\mathbf u_k+\Delta\mathbf u_k^T S\Delta\mathbf u_k\right).
+\end{align*}
+Choose nonnegative weights and positive semidefinite \(R,S\) with scales for the different units. Use the pose errors to track the trailer target. Penalize articulation and abrupt commands while allowing the articulation needed for turns.
+
+\subsection*{Constraints and recovery}
+Enforce \(-v_R\le v\le v_F\), \(|\delta|\le\delta_{\max}\), and \(|\beta|\le\beta_{\max}\). Apply steering rate, drive torque, and braking limits in the plant. Check the swept footprints of both bodies against obstacles and each other, with clearance margins set for the scene. Check predicted articulation before reversing. Brake if a plan is infeasible, the solver misses its deadline, or a limit is imminent. Attempt a planned pull-forward recovery only if the supervisor confirms clearance.
+
+\newpage
+\section{Independent verification experiments}\label{sec:verify}
+Agree on geometry, frame signs, input traces, initial conditions, and tolerances before comparing results. Run the tests on the empty plane with the autonomy controller disabled. Settle the physics model, then log the matched analytical start time and pose. Use a fixed seed where applicable.
+
+\begin{enumerate}
+\item Run MuJoCo on the scripted actuator commands. Log timestamps, actual \(v,\delta\), both axle poses, hitch angle, yaw rates, torques, and contacts.
+\item Integrate the analytical model from the same initial state with time-aligned measured \(v,\delta\). Use the same time base and document the interpolation. Compare predicted and measured quantities in the public frames.
+\item Separately compare commands with actual \(v,\delta\). Use this comparison for actuator lag and saturation. For dynamic tests, compare with the independent dynamics model only after both models expose comparable force or torque inputs.
+\item Repeat at \(2\,\mathrm{ms}\) and \(1\,\mathrm{ms}\) physics steps. Keep control rates, inputs, contact settings, and comparison times fixed. Check whether time-step changes fit within the declared convergence budget.
+\end{enumerate}
+
+{\small
+\begin{tabularx}{\linewidth}{@{}p{37mm}Y Y@{}}
+\toprule
+Experiment & Proposed setup & Expected result or metric\\
+\midrule
+Stationary & Zero drive and steer. Hold for \(10\,\mathrm{s}\) after settling. & Measure axle drift and yaw drift. Inspect contact and joint stability.\\
+Straight forward & Set \(\delta=0\), \(v_{\rm cmd}=1\,\mathrm{m/s}\), and \(\beta_0=5\degree\). & Articulation magnitude falls. Compare decay with the measured-input model.\\
+Constant steering & Run forward at low speed. Use \(+10\degree\), then mirror the case. & Compare signed curvature and the articulation trend toward equilibrium.\\
+Straight reverse & Set \(\delta=0\), \(v_{\rm cmd}=-0.5\,\mathrm{m/s}\), and \(\beta_0=5\degree\). & Articulation magnitude rises. Stop before the operating limit. Compare growth and sign.\\
+Steering step & Hold low forward speed and step the steering command. & Measure rise time, steady error, and yaw response. Log saturation.\\
+Sinusoidal steer & Use repeated left and right inputs at low speed. & Compare phase, amplitude, and articulation error.\\
+Commanded stop & Brake from a fixed forward speed. Repeat in reverse. & Record stop distance, stop time, peak articulation, and limits.\\
+Payload and grip & Vary mass, center of mass, and friction one at a time. & Measure torque, axle load, tracking, and slip. Record where the no-slip approximation loses accuracy.\\
+Geometry sweep & Vary \(L_c,L_t,d_h\) and steering limits with consistent geometry. & Compare turn radius, reverse growth rate, and feasible parking envelopes.\\
+\bottomrule
+\end{tabularx}
+}
+
+For each nominal run, report root-mean-square and peak trailer axle position error, wrapped heading error, and articulation error on the aligned interval. Report actuator tracking errors separately. Set numeric budgets for nominal model agreement, stationary drift, and timestep convergence at the interface review. Low-grip and high-load tests characterize the model's operating range.
+
+Save the run ID, scenario, seed, model versions, configuration, timestep, input trace, comparison plots, metrics, and pass/fail decision. Record the exclusion reason for any sample outside the agreed comparison interval.
+
+\newpage
+\section{Work split, milestones, and acceptance}\label{sec:accept}
+\textbf{Dynamics and control track.} The collaborator owns the analytical derivation, numerical reference model, and predicted test curves. This track owns the baseline controller and the NMPC comparison after both teams review the open-loop results.
+
+\textbf{Simulation track.} The simulation lead owns MuJoCo, the vehicle and scenes, the actuator adapter, the sensors and vision setup, and the physics comparison runs.
+
+\textbf{Joint work.} Agree on geometry, signs, scenario seeds, and pass criteria. Review discrepancies before tuning either model. Keep the parameters in \code{configs/}, physics in \code{models/} and \code{src/simulation/}, independent equations in \code{src/dynamics/}, and run evidence in \code{results/}. Maintain this report in \code{docs/technical\_report.tex}.
+
+\subsection*{Proposed 48-hour sequence}
+{\small
+\begin{tabularx}{\linewidth}{@{}p{17mm}p{42mm}Y@{}}
+\toprule
+Hours & Milestone & Exit criterion\\
+\midrule
+0--4 & Documentation and interface review & Both tracks approve axle references, signs, shared parameters, API, test cases, and verification budgets.\\
+4--12 & Physics and analytical bring-up & Model resets on an empty plane. Manual commands give correct motion signs. The analytical model generates matching scenario traces.\\
+12--22 & Open-loop comparison & Run the nominal experiments. Review errors and timestep sensitivity. Resolve discrepancies that block integration.\\
+22--32 & Closed-loop reverse parking & Demonstrate straight reversing with an offset start. Show a repeatable stop at the target and record metrics.\\
+32--42 & Constrained parking and docking & Add angled or constrained bays. Compare controllers on the same starts if NMPC is ready. Run marker pose and loss tests if vision is ready.\\
+42--48 & Integrated demonstration & Run the frozen scenario set. Save logs, plots, and demo footage. Update this report with evidence and remaining work.\\
+\bottomrule
+\end{tabularx}
+}
+
+\subsection*{Proposed mission acceptance}
+Score pose and constraints from simulator ground truth. Require trailer axle position error \(\le0.05\,\mathrm{m}\) and wrapped trailer heading error \(\le3\degree\). Hold both limits while tractor and trailer axle speeds stay at or below \(0.05\,\mathrm{m/s}\) for \(1\,\mathrm{s}\).
+
+Require zero unintended contacts, peak \(|\beta|\le60\degree\), zero direct trailer actuation, and zero human intervention. Count an unresolved fault or timeout as a failed trial. Exclude normal tire-ground contacts and documented hitch constraints from the collision count. Inspect the actuator definitions to confirm that the hitch and trailer wheels have no actuator.
+
+Freeze \(50\) seeded feasible starts and a mission timeout before testing. Record the sampling bounds and feasibility rules. Require at least \(45\) passes. Report failures, error distributions, and maximum articulation by scenario. Identify the configurations, sensor modes, and marker conditions. In vision mode, verify a safe stop after prolonged marker loss during approach.
+
+\textbf{Evidence record.} Add a row for each result with its date, revision or commit, scenario, threshold, measured value, decision, and log path. This revision records the acceptance plan.
+\end{document}
