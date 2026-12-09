@@ -96,6 +96,7 @@ python scripts/tune_lqr.py         # Q/R sweep with a trade-off plot
 python scripts/visualize_paths.py  # path overview + an animated GIF per path, and outputs/index.html
 python scripts/noise_study.py      # how the controller copes with sensor, process and actuator noise
 python scripts/rate_limit_study.py # how slow the steering can be before tracking breaks down
+python scripts/run_mujoco.py       # LQR driving the MuJoCo truck on the four paths (needs .venv-mujoco)
 pytest                             # tests
 ```
 
@@ -109,6 +110,7 @@ pytest                             # tests
 | `truck_trailer/paths.py` | Path builder (lines, arcs, clothoids), the four test paths, path tracking |
 | `truck_trailer/lqr.py` | Linearized error model, LQR gains, curvature feedforward |
 | `truck_trailer/simulate.py` | Closed-loop simulation and metrics |
+| `truck_trailer/mujoco_bridge.py` | Runs the LQR controller on the MuJoCo vehicle (observation in, command out) |
 | `truck_trailer/noise.py` | Measurement, process and actuator noise models with sensor-grade presets |
 | `truck_trailer/plotting.py` | Result plots |
 | `truck_trailer/animation.py` | Path overview figure and top-down GIF animations |

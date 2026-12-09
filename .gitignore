@@ -1,6 +1,7 @@
 __pycache__/
 *.py[cod]
 .venv/
+.venv-mujoco/
 .pytest_cache/
 outputs/
 .DS_Store
