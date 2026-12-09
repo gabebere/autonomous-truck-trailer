@@ -38,11 +38,45 @@ def main():
 
     p = VehicleParams()
     ctrl = LQRController(p, args.speed, *default_weights())
+    results = []
     for path in paths:
         res = simulate(path, ctrl, initial_state(path, args.lateral, args.heading, args.beta, p), p)
         gif = out / f"{path.name}.gif"
         animate_result(res, gif, p)
+        results.append(res)
         print(f"Saved {gif}  ({res.status})")
+    page = write_gallery(results, out, args)
+    print(f"\nOpen {page} in a browser to watch all animations play:  open {page}")
+
+
+def write_gallery(results, out, args):
+    """A simple page that shows the overview and every GIF, playing on loop."""
+    cards = "\n".join(
+        f"""<figure><img src="{r.path.name}.gif" alt="{r.path.name}">
+<figcaption><b>{r.path.name.replace('_', ' ')}</b>: {r.status},
+end error {r.metrics['final_pos_err_m']:.2f} m / {r.metrics['final_heading_err_deg']:.1f}°,
+max |β| {r.metrics['max_beta_deg']:.0f}°</figcaption></figure>"""
+        for r in results)
+    html = f"""<!doctype html>
+<html><head><meta charset="utf-8"><title>Truck-trailer runs</title>
+<style>
+  body {{ font-family: -apple-system, Helvetica, Arial, sans-serif; margin: 24px; color: #222; }}
+  .grid {{ display: grid; grid-template-columns: repeat(auto-fit, minmax(520px, 1fr)); gap: 20px; }}
+  figure {{ margin: 0; border: 1px solid #ddd; border-radius: 8px; padding: 8px; }}
+  img {{ width: 100%; height: auto; }}
+  figcaption {{ font-size: 14px; margin-top: 6px; }}
+</style></head><body>
+<h1>LQR path following</h1>
+<p>Start offset: {args.lateral} m lateral, {args.heading}° heading, {args.beta}° hitch angle ·
+speed {args.speed} m/s</p>
+<img src="paths_overview.png" alt="Reference paths" style="max-width: 1200px">
+<div class="grid">
+{cards}
+</div></body></html>
+"""
+    page = out / "index.html"
+    page.write_text(html)
+    return page
 
 
 if __name__ == "__main__":

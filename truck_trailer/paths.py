@@ -111,9 +111,17 @@ class PathTracker:
     that double back over each other don't confuse it.
     """
 
-    def __init__(self, path: Path, back=20, ahead=200):
+    def __init__(self, path: Path, back=20, ahead=200, auto_advance=True):
+        """auto_advance=False: never switch segments or finish on its own; the caller sets
+        the segment with follow(). Used to evaluate the true state against the segment the
+        controller is actually driving."""
         self.path, self.back, self.ahead = path, back, ahead
+        self.auto_advance = auto_advance
         self.seg_idx, self.idx = 0, 0
+
+    def follow(self, seg_idx):
+        if seg_idx != self.seg_idx:
+            self.seg_idx, self.idx = seg_idx, 0
 
     @property
     def segment(self):
@@ -129,7 +137,7 @@ class PathTracker:
             d2 = (seg.x[lo:hi] - x2) ** 2 + (seg.y[lo:hi] - y2) ** 2
             self.idx = lo + int(np.argmin(d2))
             last = len(seg.x) - 1
-            if self.idx == last:
+            if self.idx == last and self.auto_advance:
                 th_r = seg.theta[last]
                 along = seg.direction * (np.cos(th_r) * (x2 - seg.x[last]) + np.sin(th_r) * (y2 - seg.y[last]))
                 if along >= 0:                                   # driven past the segment's end

@@ -16,7 +16,7 @@ Set each weight to `1 / (largest acceptable value)²`. This puts every term in c
 | `e_y` | 0.5 m | 4.0 |
 | `e_θ` | 10° | 32.8 |
 | `e_β` | 15° | 14.6 |
-| `δ` | 35° (the steering limit) | R = 2.68 |
+| `δ` | 30° (the steering limit) | R = 3.65 |
 
 This is `default_weights()` in `truck_trailer/lqr.py`. Change the limits to match what your application can tolerate.
 
@@ -60,14 +60,14 @@ Change one weight at a time, by a factor of 2–10, and rerun `scripts/run_scena
 - Other speeds: `--speed 2`. K is designed for one speed, so performance shifts when you change it.
 - Harder paths: tighter radii in `truck_trailer/paths.py`. The steady hitch angle on a curve is `atan(L₂/R)`, and the reference needs to stay well below the jackknife limit.
 
-## What the first sweep showed
+## What the sweep shows
 
-With `L₁ = 3 m`, `L₂ = 5 m`, reversing at 1 m/s:
+With the MuJoCo truck (`L₁ = 3.6 m`, `L₂ = 8 m`, steering ±30° at up to 45°/s), reversing at 1 m/s:
 
-- **Too aggressive plus a low hitch-angle weight fails.** ρ = 0.1 with q_β × 0.3 succeeded in only 75% of runs: the steering saturates on large starting errors, and the trailer jackknifes. This is the typical LQR failure mode, because LQR doesn't know about the steering limit.
-- **Raising q_β buys robustness.** It caps the hitch-angle excursion (max |β| fell from 81° to 37° at ρ = 0.1), at the cost of slightly slower path recovery.
-- **The baseline (ρ = 1, q_β × 1) is a reasonable default.** 100% success, about 7°/s RMS steering rate, max |β| 37° on the worst random start, and ~15 s recovery.
-- **Below ρ ≈ 0.3, extra aggressiveness barely helps.** Steering activity doubles while tracking error hardly moves, because the steering saturates. That's the knee.
+- **The longer trailer leaves less margin.** Every setting with ρ ≤ 0.3 fails some runs (62–83% success at q_β × 0.3 and × 1): the steering saturates on large starting errors and the trailer hits the 70° hitch limit. With the earlier 5 m trailer, only the most aggressive corner failed.
+- **Raising q_β buys robustness.** At ρ = 0.3, q_β × 3 brings success from 83% to 100% and caps max |β| at 45°, at the cost of slower recovery.
+- **The baseline (ρ = 1, q_β × 1) still works but sits at the edge.** 100% success, max |β| 45° on the worst random start, ~20 s settling, but one step more aggressive starts failing. For more margin, ρ = 3 (or ρ = 1 with q_β × 3) gives 100% with max |β| under 40°.
+- **The 45°/s rate limit barely matters without noise**: the controller asks for 3–8°/s. It only binds during the initial transient and at direction changes (see `scripts/rate_limit_study.py`; below ~10°/s the wheels lag enough to jackknife on the direction-change path).
 
 ## Known limits of this basic approach
 

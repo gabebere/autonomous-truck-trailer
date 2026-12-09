@@ -10,10 +10,29 @@ import numpy as np
 
 @dataclass(frozen=True)
 class VehicleParams:
-    L1: float = 3.0                          # truck wheelbase [m]
-    L2: float = 5.0                          # hitch to trailer axle [m]
-    delta_max: float = np.deg2rad(35.0)      # steering limit [rad]
-    beta_max: float = np.deg2rad(80.0)       # jackknife limit; the simulation stops past this [rad]
+    """Defaults match the MuJoCo truck on main (see docs/parameters.md)."""
+    L1: float = 3.6                                # truck wheelbase [m]
+    L2: float = 8.0                                # hitch to trailer axle [m]
+    delta_max: float = np.deg2rad(30.0)            # steering limit [rad]
+    delta_rate_max: float | None = np.deg2rad(45.0)  # steering rate limit [rad/s]; None = instant
+    beta_max: float = np.deg2rad(70.0)             # hitch joint limit; the simulation stops here [rad]
+
+
+@dataclass
+class SteeringActuator:
+    """Steering with memory: each step the wheels turn toward the commanded angle, but no
+    faster than delta_rate_max. Mirrors the MuJoCo simulator's steering rate limit."""
+    p: VehicleParams
+    delta: float = 0.0               # current wheel angle [rad]; trucks start with wheels straight
+
+    def step(self, delta_cmd, dt):
+        target = float(np.clip(delta_cmd, -self.p.delta_max, self.p.delta_max))
+        if self.p.delta_rate_max is None:
+            self.delta = target
+        else:
+            max_change = self.p.delta_rate_max * dt
+            self.delta += float(np.clip(target - self.delta, -max_change, max_change))
+        return self.delta
 
 
 def wrap_angle(a):

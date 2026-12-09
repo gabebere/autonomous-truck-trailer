@@ -40,8 +40,8 @@ def bryson(max_e_y, max_e_theta_deg, max_e_beta_deg, max_delta_deg):
 
 
 def default_weights():
-    """Baseline: 0.5 m lateral, 10 deg heading, 15 deg hitch angle error, 35 deg steering."""
-    return bryson(0.5, 10.0, 15.0, 35.0)
+    """Baseline: 0.5 m lateral, 10 deg heading, 15 deg hitch angle error, 30 deg steering (the MuJoCo limit)."""
+    return bryson(0.5, 10.0, 15.0, 30.0)
 
 
 def lqr_gain(v, p: VehicleParams, Q, R):

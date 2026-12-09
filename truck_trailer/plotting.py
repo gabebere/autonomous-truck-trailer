@@ -42,11 +42,16 @@ def plot_result(res, p=VehicleParams(), title=None, out=None, n_snapshots=7):
     rows = [
         (res.errors[:, 0], "Lateral error e_y [m]", None),
         (np.rad2deg(res.states[1:, 3]), "Hitch angle β [deg]", np.rad2deg(res.states[1:, 3] - res.errors[:, 2])),
-        (np.rad2deg(res.delta), "Steering δ [deg]", None),
+        (np.rad2deg(res.delta), "Steering δ [deg]", None if res.delta_cmd is None else np.rad2deg(res.delta_cmd)),
     ]
     for r, (y, label, ref) in enumerate(rows):
         a = fig.add_subplot(gs[r, 1])
-        a.plot(t, y, color=TRAJ, lw=1.3)
+        if r == 2 and ref is not None:
+            a.plot(t, ref, color="#BA7517", lw=0.8, alpha=0.8, label="command")
+            ref = None
+        a.plot(t, y, color=TRAJ, lw=1.3, label="wheels" if r == 2 else None)
+        if r == 2 and res.delta_cmd is not None:
+            a.legend(fontsize=7, loc="upper right")
         if ref is not None:
             a.plot(t, ref, color="gray", lw=1, ls="--", label="β_ref")
             a.legend(fontsize=7, loc="upper right")
