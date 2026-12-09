@@ -1,0 +1,12 @@
+<mujocoinclude>
+  <actuator>
+    <position name="left_steer_servo" joint="steer_left" kp="60000" kv="1600" ctrlrange="-.65 .65" forcerange="-20000 20000"/>
+    <position name="right_steer_servo" joint="steer_right" kp="60000" kv="1600" ctrlrange="-.65 .65" forcerange="-20000 20000"/>
+    <motor name="left_drive_motor" joint="rear_left_spin" ctrlrange="-12000 12000"/>
+    <motor name="right_drive_motor" joint="rear_right_spin" ctrlrange="-12000 12000"/>
+  </actuator>
+  <sensor>
+    <gyro name="imu_gyro" site="tractor_imu"/>
+    <accelerometer name="imu_acceleration" site="tractor_imu"/>
+  </sensor>
+</mujocoinclude>
