@@ -1,0 +1,110 @@
+"""Run a scripted simulation or drive the tractor in the MuJoCo viewer."""
+
+import argparse
+from dataclasses import asdict
+import json
+from math import isfinite, radians
+from pathlib import Path
+from queue import Empty, SimpleQueue
+from time import monotonic, sleep
+
+from .simulation import (
+    CONTROL_PERIOD,
+    STEERING_LIMIT,
+    VELOCITY_LIMITS,
+    ControlCommand,
+    InitialState,
+    TruckTrailerSimulator,
+)
+
+
+def drive_in_viewer(sim: TruckTrailerSimulator, start: InitialState, command: ControlCommand) -> None:
+    import mujoco.viewer
+
+    keys = SimpleQueue()
+    velocity, steering = command.velocity_cmd, command.steering_cmd
+    print("W/X speed up or down | A/D steer left or right | C center | S stop | R reset", flush=True)
+    with mujoco.viewer.launch_passive(sim.model, sim.data, key_callback=keys.put) as viewer:
+        while viewer.is_running():
+            frame_start = monotonic()
+            with viewer.lock():
+                while True:
+                    try:
+                        key = keys.get_nowait()
+                    except Empty:
+                        break
+                    if key == ord("W"):
+                        velocity += 0.25
+                    elif key == ord("X"):
+                        velocity -= 0.25
+                    elif key == ord("A"):
+                        steering += radians(5)
+                    elif key == ord("D"):
+                        steering -= radians(5)
+                    elif key == ord("C"):
+                        steering = 0.0
+                    elif key == ord("S"):
+                        velocity = 0.0
+                    elif key == ord("R"):
+                        velocity = steering = 0.0
+                        sim.reset(start)
+                    minimum_speed, maximum_speed = VELOCITY_LIMITS
+                    velocity = min(maximum_speed, max(minimum_speed, velocity))
+                    steering = min(STEERING_LIMIT, max(-STEERING_LIMIT, steering))
+                observation = sim.step(ControlCommand(velocity, steering))
+                if observation.collision:
+                    velocity = 0.0
+            viewer.sync()
+            sleep(max(0.0, CONTROL_PERIOD - (monotonic() - frame_start)))
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--scene", choices=("bench", "yard"), default="yard")
+    parser.add_argument("--seconds", type=float, default=5.0, help="Duration of a headless run")
+    parser.add_argument("--velocity", type=float, default=0.0, help="Signed target speed in m/s")
+    parser.add_argument("--steering-deg", type=float, default=0.0, help="Equivalent steer in degrees")
+    parser.add_argument("--start-x", type=float, default=0.0, help="Initial tractor rear axle x in meters")
+    parser.add_argument("--start-y", type=float, default=0.0, help="Initial tractor rear axle y in meters")
+    parser.add_argument("--tractor-heading-deg", type=float, default=0.0)
+    parser.add_argument("--trailer-heading-deg", type=float, default=0.0)
+    parser.add_argument("--viewer", action="store_true", help="Open an interactive MuJoCo window")
+    parser.add_argument("--snapshot", type=Path, help="Save the final docking-camera frame as a PNG")
+    args = parser.parse_args()
+    if not isfinite(args.seconds) or args.seconds < 0:
+        parser.error("--seconds must be finite and nonnegative")
+    if not all(isfinite(value) for value in (args.velocity, args.steering_deg)):
+        parser.error("command values must be finite")
+
+    start = InitialState(
+        args.start_x, args.start_y, radians(args.tractor_heading_deg), radians(args.trailer_heading_deg),
+    )
+    command = ControlCommand(args.velocity, radians(args.steering_deg))
+    sim = TruckTrailerSimulator(args.scene)
+    try:
+        try:
+            sim.reset(start)
+        except ValueError as error:
+            parser.error(str(error))
+        if args.viewer:
+            drive_in_viewer(sim, start, command)
+        else:
+            for _ in range(round(args.seconds / CONTROL_PERIOD)):
+                sim.step(command)
+        result = {"observation": asdict(sim.observe()), "target_pose": sim.target_pose}
+        if args.snapshot:
+            import cv2
+            from .perception import detect_bay_marker
+
+            frame = sim.capture_camera()
+            if not cv2.imwrite(str(args.snapshot), cv2.cvtColor(frame.rgb, cv2.COLOR_RGB2BGR)):
+                parser.error(f"could not write snapshot to {args.snapshot}")
+            marker = detect_bay_marker(frame)
+            result["bay_marker"] = asdict(marker) if marker else None
+        print(json.dumps(result, indent=2))
+    finally:
+        sim.close()
+
+
+if __name__ == "__main__":
+    main()

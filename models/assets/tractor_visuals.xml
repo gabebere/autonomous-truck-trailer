@@ -1,0 +1,9 @@
+<mujocoinclude>
+  <geom class="visual" type="mesh" mesh="cab_white" rgba=".88 .90 .92 1" />
+  <geom class="visual" type="mesh" mesh="cab_trim" rgba=".13 .15 .17 1" />
+  <geom class="visual" type="mesh" mesh="cab_chrome" rgba=".55 .60 .64 1" />
+  <geom class="visual" type="mesh" mesh="cab_glass" rgba=".19 .32 .40 1" />
+  <geom class="visual" type="mesh" mesh="cab_headlights" rgba=".80 .87 .91 1" />
+  <geom class="visual" type="mesh" mesh="cab_tail_lamps" rgba=".83 .16 .12 1" />
+  <geom class="visual" type="mesh" mesh="cab_chassis" rgba=".18 .21 .24 1" />
+</mujocoinclude>

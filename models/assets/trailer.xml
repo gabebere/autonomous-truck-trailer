@@ -1,0 +1,30 @@
+<mujocoinclude>
+  <body name="trailer" pos="0 0 1.08">
+    <joint name="hitch_yaw" type="hinge" axis="0 0 1" range="-1.221730476 1.221730476" damping="120" armature="1" />
+    <inertial pos="-6.6 0 .85" mass="14600" diaginertia="16500 166000 169000" />
+    <geom name="trailer_bed" class="vehicle" type="box" pos="-5.72 0 .22" size="6 1.25 .15" rgba=".16 .23 .29 1" group="3" />
+    <geom name="cargo_container" class="vehicle" type="box" pos="-5.85 0 1.47" size="5.73 1.21 1.1" rgba=".73 .35 .16 1" group="3" />
+    <site name="trailer_axle" pos="-8 0 -.58" size=".045" rgba="0 0 0 0" />
+    <camera name="dock_camera" pos="-11.79 0 1.02" xyaxes="0 1 0 0 0 1" fovy="55" />
+    <body name="trailer_left" pos="-8 1 -.58">
+      <joint name="trailer_left_spin" class="tire" />
+      <inertial pos="0 0 0" mass="200" diaginertia="15 25 15" />
+      <geom name="trailer_left_tire" class="tire" group="3" />
+      <geom class="visual" type="mesh" mesh="front_left_rubber" rgba=".065 .071 .079 1" />
+      <geom class="visual" type="mesh" mesh="front_left_rim" rgba=".56 .60 .65 1" />
+    </body>
+    <body name="trailer_right" pos="-8 -1 -.58">
+      <joint name="trailer_right_spin" class="tire" />
+      <inertial pos="0 0 0" mass="200" diaginertia="15 25 15" />
+      <geom name="trailer_right_tire" class="tire" group="3" />
+      <geom class="visual" type="mesh" mesh="front_right_rubber" rgba=".065 .071 .079 1" />
+      <geom class="visual" type="mesh" mesh="front_right_rim" rgba=".56 .60 .65 1" />
+    </body>
+    <geom class="visual" type="mesh" mesh="trailer_frame" rgba=".18 .21 .24 1" />
+    <geom class="visual" type="cylinder" size=".11 1" pos="-8 0 -.58" euler="1.5707963268 0 0" rgba=".18 .21 .24 1" />
+    <geom class="visual" type="mesh" mesh="cargo_container_panels" rgba=".65 .22 .12 1" pos="-5.85 0 1.47" />
+    <geom class="visual" type="mesh" mesh="cargo_container_frame" rgba=".37 .12 .077 1" pos="-5.85 0 1.47" />
+    <geom class="visual" type="mesh" mesh="cargo_container_latches" rgba=".53 .56 .59 1" pos="-5.85 0 1.47" />
+    <geom class="visual" type="mesh" mesh="cargo_container_plate" rgba=".71 .72 .73 1" pos="-5.85 0 1.47" />
+  </body>
+</mujocoinclude>

@@ -1,4 +1,8 @@
-numpy>=2.0
+# MuJoCo simulator
+mujoco==3.3.7
+numpy==2.2.6
+opencv-python-headless==4.12.0.88
+# Kinematic simulator and LQR controller
 scipy>=1.13
 matplotlib>=3.8
 control>=0.10
