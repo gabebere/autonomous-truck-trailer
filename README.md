@@ -83,11 +83,12 @@ Preview the start parallel to the center barrier on macOS with `mjpython -m truc
 
 ## Progressive obstacle courses
 
-Three repeatable courses add a constrained approach, a blocked north aisle, and a long alternating-gate slalom to the container yard. Compare the normal planner with Hybrid A* alone, without the initial geometric connectors.
+Three repeatable courses add a 180-degree turnaround, a blocked north aisle, and a long alternating-gate slalom to the container yard. Compare the normal planner with Hybrid A* alone, without the initial geometric connectors.
 
 ```sh
 python -m truck_trailer.course_benchmark --output-dir benchmark-results
-mjpython -m truck_trailer.planning course-easy --search-only --preview
+mjpython -m truck_trailer.planning course-easy --preview
+mjpython -m truck_trailer.planning course-easy-aligned --search-only --preview
 mjpython -m truck_trailer.planning course-medium --preview
 mjpython -m truck_trailer.course_benchmark --case course-hard --max-nodes 0 --mode search-only --preview-witness
 ```

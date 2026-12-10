@@ -30,7 +30,8 @@ PLANNING_CASES = CHALLENGES | {
     "lot-north": Challenge("lot-north", "parking-lot", InitialState(24, 7.5)),
     "lot-south": Challenge("lot-south", "parking-lot", InitialState(24, -7.5)),
     "lot-parallel": Challenge("lot-parallel", "parking-lot", InitialState(17.9, 12.4, pi / 2, pi / 2)),
-    "course-easy": Challenge("course-easy", "course-easy", InitialState(6, 0.22)),
+    "course-easy": Challenge("course-easy", "course-easy", InitialState(-10.5, 15.1, pi, pi)),
+    "course-easy-aligned": Challenge("course-easy-aligned", "course-easy", InitialState(6, 0.22)),
     "course-medium": Challenge("course-medium", "course-medium", InitialState(17.9, 12.4, pi / 2, pi / 2)),
     "course-hard": Challenge("course-hard", "course-hard", InitialState(158.32337649086315, 15.0, 0.0, 0.02351357418295441)),
 }
@@ -441,6 +442,60 @@ def _parallel_connector(start: Pose, goal: Pose, world: PlanningMap) -> list[Mot
     return incoming if position <= POSITION_TOLERANCE and angle <= HEADING_TOLERANCE else None
 
 
+def _turnaround_connector(start: Pose, goal: Pose, world: PlanningMap) -> list[Motion] | None:
+    """Fit a countersteered U-turn from the bay, then reverse the departure."""
+    heading = wrap(start.tractor_heading - goal.tractor_heading)
+    if (abs(abs(heading) - pi) > 1e-6
+            or abs(wrap(start.trailer_heading - start.tractor_heading)) > radians(5)):
+        return None
+    dx, dy = start.tractor_x - goal.tractor_x, start.tractor_y - goal.tractor_y
+    along = dx * cos(goal.tractor_heading) + dy * sin(goal.tractor_heading)
+    lateral = -dx * sin(goal.tractor_heading) + dy * cos(goal.tractor_heading)
+    if abs(lateral) < 8.0:
+        return None
+    side = copysign(1.0, lateral)
+    minimum_radius = world.wheelbase / tan(STEERING_LIMIT)
+    for counter_radius in (minimum_radius * 1.045, 8.0, 10.0):
+        def decode(params):
+            lead, radius, overshoot = params
+            return [
+                Motion(float(lead), 0.0),
+                Motion(float(radius * (pi + overshoot)), side * atan(world.wheelbase / radius)),
+                Motion(float(counter_radius * overshoot), -side * atan(world.wheelbase / counter_radius)),
+            ]
+
+        def residual(params):
+            pose = goal
+            for motion in decode(params):
+                for pose, _ in _samples(pose, motion, world):
+                    pass
+            return (pose.tractor_x - start.tractor_x,
+                    pose.tractor_y - start.tractor_y,
+                    8 * wrap(pose.trailer_heading - start.trailer_heading))
+
+        radius_guess = max(minimum_radius + 0.5, abs(lateral) / 2 + 2)
+        lead_guess = max(0.25, along + (radius_guess + counter_radius) * sin(0.7))
+        fit = least_squares(residual, [lead_guess, radius_guess, 0.7],
+                            bounds=([0.12, minimum_radius, 0.05], [max(lead_guess + 20, 80),
+                                                                  max(radius_guess + 20, 40), 1.6]),
+                            max_nfev=80, ftol=1e-12, xtol=1e-12, gtol=1e-12)
+        if not fit.success or max(abs(v) for v in residual(fit.x)) > 1e-7:
+            continue
+        departure = decode(fit.x)
+        if _path(goal, departure, world, 0) is None:
+            continue
+        incoming = [Motion(-m.distance_m, m.steering_rad) for m in reversed(departure)]
+        candidate = _path(start, incoming, world, 0)
+        if candidate is None:
+            continue
+        last = candidate.points[-1]
+        final = Pose(last.tractor_x, last.tractor_y, last.tractor_heading, last.trailer_heading)
+        position, yaw = _end_errors(final, goal, world)
+        if position <= POSITION_TOLERANCE and yaw <= HEADING_TOLERANCE:
+            return incoming
+    return None
+
+
 def plan_path(sim: TruckTrailerSimulator, *, max_nodes: int = 30_000, search_only: bool = False) -> Plan | None:
     """Plan from the current pose to the scene's static trailer-axle target."""
     target = sim.target_pose
@@ -480,7 +535,9 @@ def plan_path(sim: TruckTrailerSimulator, *, max_nodes: int = 30_000, search_onl
                 return _path(start, connector, world, 0)
 
     if not search_only and world.bounds:
-        connector = _parallel_connector(start, goal, world) or _aisle_connector(start, goal, world)
+        connector = (_turnaround_connector(start, goal, world)
+                     or _parallel_connector(start, goal, world)
+                     or _aisle_connector(start, goal, world))
         if connector:
             return _path(start, connector, world, 0)
     result = _search(start, goal, world, max_nodes)

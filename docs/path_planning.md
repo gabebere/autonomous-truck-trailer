@@ -62,16 +62,19 @@ The benchmark compares the normal connector-plus-search planner with Hybrid A* w
 
 | Case | Map and start | Normal planner | Search-only |
 | --- | --- | --- | --- |
-| course-easy | 63 × 36 m; constrained approach, two extra gate walls; tractor starts (6, 0.22) m | 22.54 m, 18 nodes | 22.54 m, 18 nodes |
+| course-easy | 63 × 42 m; open north apron, two gate walls; tractor starts at (−10.5, 15.1) m with both headings 180° | 57.78 m, turnaround connector | No route within 30,000-node budget |
 | course-medium | 63 × 36 m; blocked north aisle, rig starts parallel to the center wall | 58.97 m, connector | No route within 30,000-node budget |
 | course-hard | 209 × 64 m; three alternating walls with north, south, north openings from the bay | No route within budget | No route within budget |
+
+The easy case uses the original docking bay and its gate walls. The north container row is removed and the north perimeter moves from y = 18 m to y = 24 m to provide turning clearance. The rig starts facing the opposite direction to the desired dock heading. A turnaround connector fits a forward departure from the aligned target: a straight, an arc through more than 180°, and a countersteering arc that aligns the trailer at the opposite heading. Reversing the segment order and signed lengths returns a 57.78 m approach. All 388 sampled poses passed static MuJoCo contact checks. Peak articulation is 54.35°. Hybrid A* alone did not return a route within the 30,000-node budget. The old aligned start remains available as `course-easy-aligned` on the revised map to exercise search.
 
 The hard case has a separate geometric witness. It starts with the tractor rear axle at (158.3234, 15) m, tractor heading 0°, and trailer heading approximately 1.347°. The witness integrates a forward departure with radius-12 m arcs and straight segments, then reverses the sampled poses. The 202.79 m route passes all 1,356 static contact checks and reaches the target. Its peak articulation is 27.93°. The search does not receive this witness. It demonstrates geometric feasibility, not dynamic tracking. Reversing the stored samples avoids accumulated error during long, unstable reverse integration.
 
 ```sh
 python -m truck_trailer.course_benchmark --output-dir benchmark-results
 python -m truck_trailer.course_benchmark --mode search-only --max-nodes 5000
-mjpython -m truck_trailer.planning course-easy --search-only --preview
+mjpython -m truck_trailer.planning course-easy --preview
+mjpython -m truck_trailer.planning course-easy-aligned --search-only --preview
 mjpython -m truck_trailer.planning course-medium --preview
 mjpython -m truck_trailer.course_benchmark --case course-hard --mode search-only --max-nodes 0 --preview-witness
 ```

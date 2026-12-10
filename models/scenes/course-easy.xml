@@ -1,6 +1,21 @@
-<mujoco model="course 1: constrained approach">
-  <include file="parking-lot.xml"/>
+<mujoco model="course 1: turnaround and constrained approach">
+  <include file="yard.xml"/>
   <worldbody>
+    <!-- Open turning apron, 63 by 42 m, with the original bay and center barrier. -->
+    <geom name="perimeter_west" class="environment" type="box" pos="-32.25 3 .9" size=".25 21.5 .9" rgba=".38 .45 .49 1"/>
+    <geom name="perimeter_east" class="environment" type="box" pos="31.25 3 .9" size=".25 21.5 .9" rgba=".38 .45 .49 1"/>
+    <geom name="perimeter_south" class="environment" type="box" pos="-.5 -18.25 .9" size="31.5 .25 .9" rgba=".38 .45 .49 1"/>
+    <geom name="perimeter_north" class="environment" type="box" pos="-.5 24.25 .9" size="31.5 .25 .9" rgba=".38 .45 .49 1"/>
+    <body name="parking_row_south">
+      <geom name="lot_south_01" class="environment" type="box" group="4" pos="-7 -13 1.3" size="5.9 1.22 1.3"/>
+      <geom class="visual" type="mesh" mesh="yard_container_panels" pos="-7 -13 1.3" rgba=".28 .46 .39 1"/>
+      <geom class="visual" type="mesh" mesh="yard_container_frame" pos="-7 -13 1.3" rgba=".18 .33 .27 1"/>
+      <geom class="visual" type="mesh" mesh="yard_container_latches" pos="-7 -13 1.3" rgba=".63 .66 .67 1"/>
+      <geom name="lot_south_02" class="environment" type="box" group="4" pos="8 -13 1.3" size="5.9 1.22 1.3"/>
+      <geom class="visual" type="mesh" mesh="yard_container_panels" pos="8 -13 1.3" rgba=".43 .33 .45 1"/>
+      <geom class="visual" type="mesh" mesh="yard_container_frame" pos="8 -13 1.3" rgba=".31 .23 .34 1"/>
+      <geom class="visual" type="mesh" mesh="yard_container_latches" pos="8 -13 1.3" rgba=".63 .66 .67 1"/>
+    </body>
     <geom name="course_gate_north" class="environment" type="box" pos="-5 3.5 .9" size="3.5 .45 .9" rgba=".67 .53 .31 1"/>
     <geom name="course_gate_south" class="environment" type="box" pos="-5 -3.5 .9" size="3.5 .45 .9" rgba=".67 .53 .31 1"/>
   </worldbody>
