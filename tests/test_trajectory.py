@@ -94,7 +94,8 @@ def test_maneuver_course_requires_pullout_and_mixed_search():
         assert plan is not None and plan.expanded_nodes > 0
         assert plan.points[1].direction == 1 and plan.points[-1].direction == -1
         ref = generate_trajectory(plan,world)
-        assert sum(stop.reason=="gear_change" for stop in ref.required_stops) >= 1
+        assert sum(stop.reason=="gear_change" for stop in ref.required_stops) == 1
+        assert plan.length_m < 75.0
         assert ref.moving_blends > 0
         assert_reference_constraints(sim,plan,ref)
     finally:

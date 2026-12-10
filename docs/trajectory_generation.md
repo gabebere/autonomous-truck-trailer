@@ -24,14 +24,14 @@ The additional `course-maneuver` map includes a 63 × 42 m yard, a blind storage
 
 The new mixed-gear goal-to-start search expands both gears, includes gear in its state bin, and penalizes changes in direction and reverse departure travel. It fits a searched suffix with signed motion lengths, then reverses the sampled route and gear signs. It does not use a geometric connector.
 
-The search returned 86.77 m, 5,488 expanded nodes, 5 changes of gear, and peak articulation of 43.57°. The smoothed reference has 86.76 m, six same-gear runs and four moving steering blends. It preserves the exact searched endpoints to numerical tolerance.
+The original direction-change penalty of 0.8 equivalent meters produced 86.77 m and five gear changes. A sweep over the penalty found that 25 and 40 produce one gear change. The new mixed-search default is 40: a switch of gear costs as much as 40 additional meters in the search objective. The new route travels 68.21 m with 4,916 expansions, a single forward-to-reverse transition, peak articulation 42.93°, and 0.271 m estimated minimum gap before smoothing. It is shorter than the original route and requires four fewer stops. The smoothed reference has two same-gear runs and two moving steering blends, with 0.267 m minimum estimated gap. It preserves the exact searched endpoints to numerical tolerance. The penalty is a tunable preference, not a bound on the number of gear changes.
 
 | Course | Smoothed length (m) | Moving blends | Steering-only extra stops | Gear changes | Sampled minimum gap (m) |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | Easy | 59.38 | 1 | 0 | 0 | 1.244 |
 | Medium | 59.36 | 1 | 0 | 0 | 0.258 |
 | Hard | 205.44 | 1 | 0 | 0 | 1.174 |
-| Maneuver | 86.76 | 4 | 0 | 5 | 0.223 |
+| Maneuver | 68.21 | 2 | 0 | 1 | 0.267 |
 
 Each exported sample passed static MuJoCo contact checks, local kinematic reconstruction and nodal speed-envelope constraint tests. The original three use the clearance-aware quality paths. Dynamic following of these references is not verified.
 
@@ -44,6 +44,6 @@ mjpython -m truck_trailer.trajectory course-maneuver --search-strategy mixed --o
 python -m truck_trailer.course_benchmark --case course-maneuver --mode search-only --search-strategy mixed
 ```
 
-The preview sets reference poses, not simulated time or commanded velocity. The original three-course benchmark remains unchanged unless the new case is selected.
+The preview sets reference poses, not simulated time or commanded velocity. The original three-course benchmark remains unchanged unless the new case is selected. To reproduce the original five-change result, pass `--gear-change-penalty 0.8`; the new default is 40.
 
 The JSON contains `segments`, each with a direction and a list of points with cumulative distance, both axle positions and headings, `steering_rad` and unsigned `speed_limit_mps`. The `required_stops` list gives the stop station, reason, steering before and after, and the minimum steering transition time at rest. There are no timestamps or required nominal speeds. The controller may interpolate steering and speed limits within a segment, then handle the stop event before advancing to the next segment. The existing `Plan` API stays compatible with Adam's unmodified controller.

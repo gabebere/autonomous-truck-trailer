@@ -96,6 +96,7 @@ class SearchConfig:
     clearance_weight: float = 0.0
     articulation_weight: float = 0.0
     optimize_quality: bool = False
+    gear_change_penalty: float = 40.0
 
     def __post_init__(self):
         values = (self.motion_length, self.xy_resolution, self.tractor_yaw_resolution,
@@ -103,8 +104,8 @@ class SearchConfig:
         if (not all(isfinite(v) and v > 0 for v in values) or self.steering_steps < 1
                 or self.motion_length < SAMPLE_SPACING):
             raise ValueError("positive search parameters required; motion length must be at least 0.15 m")
-        if not all(isfinite(v) and v >= 0 for v in (self.clearance_weight, self.articulation_weight)):
-            raise ValueError("quality weights must be nonnegative")
+        if not all(isfinite(v) and v >= 0 for v in (self.clearance_weight, self.articulation_weight, self.gear_change_penalty)):
+            raise ValueError("quality weights and gear change penalty must be nonnegative")
         if self.optimize_quality and self.clearance_weight == self.articulation_weight == 0:
             raise ValueError("quality comparison requires a positive quality weight")
 
@@ -245,12 +246,15 @@ def path_quality(plan: Plan, world: PlanningMap, config: SearchConfig) -> dict:
                          + config.articulation_weight * (betas[-1] / ARTICULATION_LIMIT)**2)
     length = plan.length_m
     steering_cost = 0.12 * sum(abs(m.steering_rad) for m in plan.motions)
+    gear_changes = sum(a.distance_m*b.distance_m < 0 for a,b in zip(plan.motions, plan.motions[1:]))
     return {
+        "gear_changes": gear_changes,
+        "gear_change_cost": config.gear_change_penalty * gear_changes,
         "min_planned_clearance_m": min(clearances),
         "mean_planned_clearance_m": sum(c*ds for c, ds in zip(clearances, distances)) / length if length else clearances[0],
         "below_preferred_clearance_m": sum(ds for c, ds in zip(clearances, distances) if c < config.preferred_clearance),
         "peak_articulation_rad": max(betas),
-        "quality_objective": length + steering_cost + penalty,
+        "quality_objective": length + steering_cost + penalty + config.gear_change_penalty * gear_changes,
         "steering_variation_rad": sum(abs(b.steering_rad - a.steering_rad)
                                       for a, b in zip(plan.motions, plan.motions[1:])),
     }
@@ -722,7 +726,7 @@ def _departure_search(dock: Pose, start: Pose, world: PlanningMap, max_nodes: in
                     continue
                 cost = node.cost + config.motion_length + 0.12 * abs(steering) + penalty
                 if mixed:
-                    cost += (0.8 if gear == -direction else 0.0) + (0.1 * config.motion_length if direction < 0 else 0.0)
+                    cost += (config.gear_change_penalty if gear == -direction else 0.0) + (0.1 * config.motion_length if direction < 0 else 0.0)
                 state_key = key(pose, direction)
                 if cost >= costs.get(state_key, float("inf")):
                     continue
@@ -948,6 +952,8 @@ def add_search_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--tractor-yaw-resolution", type=float, default=6.0, help="Heading bin width in degrees")
     parser.add_argument("--trailer-yaw-resolution", type=float, default=4.0, help="Heading bin width in degrees")
     parser.add_argument("--heuristic-weight", type=float, default=6.0)
+    parser.add_argument("--gear-change-penalty", type=float, default=40.0,
+                        help="Mixed search cost per change in direction, in equivalent meters")
     parser.add_argument("--quality", action="store_true", help="Compare baseline and two quality-cost searches")
     parser.add_argument("--preferred-clearance", type=float, default=None,
                         help="Soft clearance target in meters")
@@ -966,7 +972,7 @@ def config_from_args(args) -> SearchConfig:
                         args.preferred_clearance if args.preferred_clearance is not None else (2.5 if args.quality else 1.5),
                         args.clearance_weight if args.clearance_weight is not None else (10.0 if args.quality else 0.0),
                         args.articulation_weight if args.articulation_weight is not None else (1.0 if args.quality else 0.0),
-                        args.quality)
+                        args.quality, args.gear_change_penalty)
 
 
 def main() -> None:

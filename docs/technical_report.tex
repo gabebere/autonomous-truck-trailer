@@ -11,7 +11,7 @@
 \fancyhf{}
 \fancyhead[L]{\small\color{muted} Autonomous Truck--Trailer}
 \fancyhead[R]{\small\color{muted} MuJoCo simulation}
-\fancyfoot[L]{\small\color{muted} Technical report \enspace / \enspace Revision 0.15}
+\fancyfoot[L]{\small\color{muted} Technical report \enspace / \enspace Revision 0.16}
 \fancyfoot[R]{\small\color{muted}\thepage}
 \setlength{\parindent}{0pt}
 \setlength{\parskip}{5pt}
@@ -596,7 +596,7 @@ Let \(C=\max(|\tan\delta|/L_c,|\sin\beta\cos\beta|/L_t)\). The nodal speed envel
 Omit terms with zero denominator. Propagate speed bounds from mandatory stops using \(v_{i+1}^2\le v_i^2+2a\Delta s\) and the corresponding backward braking pass. Use provisional acceleration, braking and lateral bounds of 0.4, 0.5 and \(0.5\unit{m/s^2}\). These are generator parameters. The LQR remains unchanged and does not yet consume this reference.
 
 \subsection*{Mixed-gear obstacle course}
-The new 63 m by 42 m maneuver yard starts the rig in a blind lane. All seven 1.2 m reverse primitives are blocked. Mixed-gear goal-to-start search includes gear in the state key and penalizes gear changes. It generates a route of 86.77 m with 5,488 expansions and five gear changes.
+The new 63 m by 42 m maneuver yard starts the rig in a blind lane. All seven 1.2 m reverse primitives are blocked. Mixed-gear goal-to-start search includes gear in the state key and penalizes gear changes. The original penalty of 0.8 m-equivalent gave 86.77 m and five changes. With the revised default penalty of 40 per switch, the search gives 68.21 m, 4,916 expansions and one change.
 
 \begin{tabularx}{\linewidth}{@{}Y r r r r@{}}
 \toprule
@@ -605,11 +605,11 @@ Course & Length (m) & Moving blends & Gear changes & Min. gap (m)\\
 Easy & 59.38 & 1 & 0 & 1.244\\
 Medium & 59.36 & 1 & 0 & 0.258\\
 Hard & 205.44 & 1 & 0 & 1.174\\
-Maneuver & 86.76 & 4 & 5 & 0.223\\
+Maneuver & 68.21 & 2 & 1 & 0.267\\
 \bottomrule
 \end{tabularx}
 
-All 3,261 reference samples passed static contact, local kinematic and nodal envelope checks. No additional stationary steering transitions were needed on these routes. The results do not establish physical tracking.
+All 3,146 reference samples passed static contact, local kinematic and nodal envelope checks. No additional stationary steering transitions were needed on these routes. The results do not establish physical tracking.
 
 \begin{verbatim}
 python -m truck_trailer.trajectory course-maneuver \

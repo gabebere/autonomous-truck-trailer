@@ -114,7 +114,7 @@ mjpython -m truck_trailer.trajectory course-maneuver --search-strategy mixed --o
 python -m truck_trailer.course_benchmark --case course-maneuver --mode search-only --search-strategy mixed
 ```
 
-See [trajectory generation](docs/trajectory_generation.md) for the speed-envelope interface and verified results.
+See [trajectory generation](docs/trajectory_generation.md) for the speed-envelope interface and verified results. The mixed-gear search now penalizes direction changes with a default cost of 40 equivalent meters; override it with `--gear-change-penalty`. The maneuver course now uses a single forward-to-reverse switch.
 
 ## Run checks
 

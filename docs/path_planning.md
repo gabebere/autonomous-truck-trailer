@@ -123,7 +123,7 @@ The modified cumulative cost is the approximate integral of
 1 + w_c * max(0, 1 - d / d_pref)^2 + w_b * (beta / beta_limit)^2
 ```
 
-over distance, plus the previous steering-magnitude penalty per motion. The clearance term is zero at or above the preferred distance; it is finite in narrow aisles. A high articulation term discourages large hitch angles. The weighted heuristic and endpoint fit remain unchanged.
+over distance, plus the previous steering-magnitude penalty per motion. Mixed-gear departure search also adds a configurable gear-change penalty (default 40 equivalent meters) per switch. This is exposed through `--gear-change-penalty`. The quality benchmark reports the number of switches and their evaluated cost. The legacy algorithm retains its original search cost. The clearance term is zero at or above the preferred distance; it is finite in narrow aisles. A high articulation term discourages large hitch angles. The weighted heuristic and endpoint fit remain unchanged.
 
 The `--quality` mode tests three profiles (original, moderate, full) within a shared expansion budget. It evaluates complete endpoint-fitted routes with the same quality objective and selects the least-cost candidate with sampled minimum clearance no worse than the baseline, when baseline exists. It does not establish the globally shortest or safest path. The full profile is 2.5 m preferred clearance, clearance weight 10, articulation weight 1; the moderate profile uses 2.0 m, 6, 0.8. The baseline and other profiles remain available for comparison.
 
