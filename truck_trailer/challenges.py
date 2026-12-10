@@ -192,11 +192,24 @@ def run_challenge(challenge: Challenge, controller: Controller, *, timeout_s: fl
         sim.close()
 
 
+def _run_with_lqr(challenge: Challenge) -> dict:
+    """Plan the case, then score the LQR path follower on it like any other controller."""
+    from .planned_paths import PlannedPathFollower, plan_case, plan_to_path
+
+    plan = plan_case(challenge)
+    if plan is None:
+        return {"name": challenge.name, "status": "no_plan"}
+    follower = PlannedPathFollower(plan_to_path(plan, challenge.name))
+    return asdict(run_challenge(challenge, follower, timeout_s=2 * plan.length_m + 30))
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Run the straight-reverse baseline on the docking challenges.")
     parser.add_argument("cases", nargs="*", metavar="CASE", help=f"choices: {', '.join(CHALLENGES)}")
     parser.add_argument("--viewer", action="store_true", help="Drive one selected challenge in the MuJoCo viewer")
     parser.add_argument("--playback-rate", type=float, default=1.0, help="Viewer speed, 0 for uncapped")
+    parser.add_argument("--lqr", action="store_true",
+                        help="Plan each case and follow it with the LQR controller instead of the baseline")
     args = parser.parse_args()
     if not isfinite(args.playback_rate) or args.playback_rate < 0:
         parser.error("--playback-rate must be finite and nonnegative")
@@ -213,14 +226,27 @@ def main() -> None:
         sim = TruckTrailerSimulator(case.scene)
         try:
             sim.reset(case.start)
-            drive_in_viewer(sim, case.start, ControlCommand(), playback_rate=args.playback_rate)
+            if args.lqr:
+                from .planned_paths import drive_plan
+                from .planning import plan_path
+
+                plan = plan_path(sim)
+                if plan is None:
+                    parser.exit(2, f"No path found for {case.name}.\n")
+                result = drive_plan(sim, plan, viewer=True, playback_rate=args.playback_rate)
+                print(json.dumps({"case": case.name, **result}, indent=2))
+            else:
+                drive_in_viewer(sim, case.start, ControlCommand(), playback_rate=args.playback_rate)
         finally:
             sim.close()
         return
-    results = [
-        asdict(run_challenge(CHALLENGES[name], scripted_reverse, timeout_s=BASELINE_SECONDS))
-        for name in cases
-    ]
+    if args.lqr:
+        results = [_run_with_lqr(CHALLENGES[name]) for name in cases]
+    else:
+        results = [
+            asdict(run_challenge(CHALLENGES[name], scripted_reverse, timeout_s=BASELINE_SECONDS))
+            for name in cases
+        ]
     print(json.dumps(results, indent=2, allow_nan=False))
 
 
