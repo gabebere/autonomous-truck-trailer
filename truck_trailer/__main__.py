@@ -10,6 +10,7 @@ from time import monotonic, sleep
 
 from .simulation import (
     CONTROL_PERIOD,
+    SCENE_NAMES,
     STEERING_LIMIT,
     VELOCITY_LIMITS,
     ControlCommand,
@@ -18,11 +19,14 @@ from .simulation import (
 )
 
 
-def drive_in_viewer(sim: TruckTrailerSimulator, start: InitialState, command: ControlCommand) -> None:
+def drive_in_viewer(
+    sim: TruckTrailerSimulator, start: InitialState, command: ControlCommand, *, playback_rate: float = 1.0,
+) -> None:
     import mujoco.viewer
 
     keys = SimpleQueue()
     velocity, steering = command.velocity_cmd, command.steering_cmd
+    frame_period = CONTROL_PERIOD / playback_rate if playback_rate else 0.0
     print("W/X speed up or down | A/D steer left or right | C center | S stop | R reset", flush=True)
     with mujoco.viewer.launch_passive(sim.model, sim.data, key_callback=keys.put) as viewer:
         while viewer.is_running():
@@ -55,12 +59,14 @@ def drive_in_viewer(sim: TruckTrailerSimulator, start: InitialState, command: Co
                 if observation.collision:
                     velocity = 0.0
             viewer.sync()
-            sleep(max(0.0, CONTROL_PERIOD - (monotonic() - frame_start)))
+            remaining = frame_period - (monotonic() - frame_start)
+            if remaining > 0:
+                sleep(remaining)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--scene", choices=("bench", "yard"), default="yard")
+    parser.add_argument("--scene", choices=SCENE_NAMES, default="yard")
     parser.add_argument("--seconds", type=float, default=5.0, help="Duration of a headless run")
     parser.add_argument("--velocity", type=float, default=0.0, help="Signed target speed in m/s")
     parser.add_argument("--steering-deg", type=float, default=0.0, help="Equivalent steer in degrees")
@@ -69,10 +75,13 @@ def main() -> None:
     parser.add_argument("--tractor-heading-deg", type=float, default=0.0)
     parser.add_argument("--trailer-heading-deg", type=float, default=0.0)
     parser.add_argument("--viewer", action="store_true", help="Open an interactive MuJoCo window")
+    parser.add_argument("--playback-rate", type=float, default=1.0, help="Viewer speed, 0 for uncapped")
     parser.add_argument("--snapshot", type=Path, help="Save the final docking-camera frame as a PNG")
     args = parser.parse_args()
     if not isfinite(args.seconds) or args.seconds < 0:
         parser.error("--seconds must be finite and nonnegative")
+    if not isfinite(args.playback_rate) or args.playback_rate < 0:
+        parser.error("--playback-rate must be finite and nonnegative")
     if not all(isfinite(value) for value in (args.velocity, args.steering_deg)):
         parser.error("command values must be finite")
 
@@ -87,7 +96,7 @@ def main() -> None:
         except ValueError as error:
             parser.error(str(error))
         if args.viewer:
-            drive_in_viewer(sim, start, command)
+            drive_in_viewer(sim, start, command, playback_rate=args.playback_rate)
         else:
             for _ in range(round(args.seconds / CONTROL_PERIOD)):
                 sim.step(command)

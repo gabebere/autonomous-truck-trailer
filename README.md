@@ -70,8 +70,16 @@ The example uses fixed commands from an aligned start. It exercises the simulato
 | [Vehicle and sensor assets](models/assets/) | Cab-over tractor, one-axle container trailer, hitch, actuators, and sensors |
 | [Mesh sources](models/assets/ASSETS.md) | Source models, licenses, and changes made for MuJoCo |
 | [Technical report](docs/technical_report.tex) | Geometry, physics assumptions, controls, sensor definitions, and verified results |
+| [Docking challenges](docs/docking_challenges.md) | Fixed starts, scoring, baseline results, and controller interface |
+| [Path planning](docs/path_planning.md) | Planned routes, faster viewer playback, and path-follower interface |
 
 The cab, wheels, trailer chassis, and containers use CC0 meshes fitted to the simulation geometry. Separate MuJoCo shapes handle contact. One axle with two free wheels supports the trailer, with its center 8 m behind the hitch. The ArUco board uses OpenCV's `DICT_4X4_50` pattern for ID 7. All scenes load from the files in the repository.
+
+Run the challenge baseline with `python -m truck_trailer.challenges`. On macOS, open a case for manual driving with `mjpython -m truck_trailer.challenges --viewer offset-left`.
+
+Export a reference path with `python -m truck_trailer.planning offset-left --output offset-left.json`. To speed up a viewer session, add `--playback-rate 4` for four times normal speed or `--playback-rate 0` for uncapped playback.
+
+Preview the start parallel to the center barrier on macOS with `mjpython -m truck_trailer.planning lot-parallel --preview`. The other lot starts are `lot-north`, `lot-south`, and `lot-inner`.
 
 ## Run checks
 
@@ -81,3 +89,51 @@ TRUCK_TRAILER_TEST_RENDER=1 mjpython -m unittest discover -s tests -v
 ```
 
 The second command also exercises offscreen OpenGL rendering and ArUco detection. To build the report, run `tectonic docs/technical_report.tex`.
+
+## Kinematic simulator and LQR controller
+
+A simple kinematic model of the same truck and trailer, used to design and test a path-following LQR controller before running it in MuJoCo. Its vehicle parameters match the MuJoCo model (see `docs/parameters.md`).
+
+Uses the same virtual environment and `requirements.txt` as above.
+
+### Run
+
+```bash
+python scripts/run_scenarios.py    # LQR on the four test paths; plots go to outputs/
+python scripts/tune_lqr.py         # Q/R sweep with a trade-off plot
+python scripts/visualize_paths.py  # path overview + an animated GIF per path, and outputs/index.html
+python scripts/noise_study.py      # how the controller copes with sensor, process and actuator noise
+python scripts/rate_limit_study.py # how slow the steering can be before tracking breaks down
+python scripts/run_mujoco.py       # LQR driving the MuJoCo truck on the four paths (needs .venv-mujoco)
+python -m truck_trailer.challenges --lqr  # LQR following the Hybrid A* plans on the docking challenges (see AGENTS.md)
+pytest                             # tests
+```
+
+`run_scenarios.py` takes `--lateral`, `--heading`, `--beta` (starting errors) and `--speed`.
+
+### Layout
+
+| Path | Contents |
+|---|---|
+| `truck_trailer/model.py` | Kinematic truck + trailer model and RK4 integrator |
+| `truck_trailer/paths.py` | Path builder (lines, arcs, clothoids), the four test paths, path tracking |
+| `truck_trailer/lqr.py` | Linearized error model, LQR gains, curvature feedforward |
+| `truck_trailer/simulate.py` | Closed-loop simulation and metrics |
+| `truck_trailer/planned_paths.py` | Converts Hybrid A* plans into LQR paths; `--lqr` flag on the planner and challenge commands |
+| `truck_trailer/mujoco_bridge.py` | Runs the LQR controller on the MuJoCo vehicle (observation in, command out) |
+| `truck_trailer/noise.py` | Measurement, process and actuator noise models with sensor-grade presets |
+| `truck_trailer/plotting.py` | Result plots |
+| `truck_trailer/animation.py` | Path overview figure and top-down GIF animations |
+| `docs/kinematics.md` | Derivation of the kinematic model ([PDF](docs/kinematics.pdf)) |
+| `docs/lqr-tuning.md` | How to tune the controller |
+| `docs/simplifications.md` | Every simplification we've made and when to revisit it |
+| `docs/parameters.md` | Every system parameter in both sims: fixed vs ours to choose |
+
+### Test paths
+
+All are driven in reverse unless noted:
+
+1. **Straight:** 40 m straight line.
+2. **Arc into straight:** smooth 90° turn (R = 15 m, clothoid transitions) into a 20 m straight.
+3. **Circle:** full circle, R = 20 m.
+4. **Direction change:** pull forward 20 m, then reverse through a smooth 90° turn (R = 12 m) into a bay.

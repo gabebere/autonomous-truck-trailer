@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="300" viewBox="0 70 680 300" role="img" font-family="Helvetica, Arial, sans-serif">
+  <title>Truck and on-axle trailer geometry</title>
+  <desc>Top-down view of a truck towing a trailer hitched at the truck's rear axle. The hitch velocity v is split into v cos beta along the trailer and v sin beta perpendicular to it. The trailer is drawn along the x axis, so theta2 = 0 and beta = theta1 in this picture.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+  <rect width="680" height="370" fill="#ffffff"/>
+  <line x1="220" y1="260" x2="400" y2="260" stroke="#2C2C2A" stroke-width="1.5"/>
+  <line x1="220" y1="230" x2="220" y2="290" stroke="#2C2C2A" stroke-width="1"/>
+  <line x1="208" y1="230" x2="232" y2="230" stroke="#2C2C2A" stroke-width="5" stroke-linecap="round"/>
+  <line x1="208" y1="290" x2="232" y2="290" stroke="#2C2C2A" stroke-width="5" stroke-linecap="round"/>
+  <line x1="400" y1="260" x2="578" y2="195" stroke="#2C2C2A" stroke-width="1.5"/>
+  <line x1="409.6" y1="286.3" x2="390.4" y2="233.7" stroke="#2C2C2A" stroke-width="1"/>
+  <line x1="420.9" y1="282.2" x2="398.3" y2="290.4" stroke="#2C2C2A" stroke-width="5" stroke-linecap="round"/>
+  <line x1="401.7" y1="229.6" x2="379.1" y2="237.8" stroke="#2C2C2A" stroke-width="5" stroke-linecap="round"/>
+  <line x1="588" y1="223" x2="568" y2="167" stroke="#2C2C2A" stroke-width="1"/>
+  <line x1="596.5" y1="214.5" x2="579.5" y2="231.5" stroke="#2C2C2A" stroke-width="5" stroke-linecap="round"/>
+  <line x1="576.5" y1="158.5" x2="559.5" y2="175.5" stroke="#2C2C2A" stroke-width="5" stroke-linecap="round"/>
+  <line x1="578" y1="195" x2="616" y2="181" stroke="#888780" stroke-width="0.8" stroke-dasharray="4 3"/>
+  <line x1="578" y1="195" x2="606" y2="167" stroke="#888780" stroke-width="0.8" stroke-dasharray="4 3"/>
+  <path d="M 612 182.5 A 36 36 0 0 0 603.5 169.5" fill="none" stroke="#5F5E5A" stroke-width="0.8"/>
+  <text x="622" y="174" font-size="12" fill="#2C2C2A">δ</text>
+  <line x1="400" y1="260" x2="492" y2="260" stroke="#BA7517" stroke-width="2" marker-end="url(#arrow)"/>
+  <line x1="494" y1="260" x2="494" y2="229" stroke="#BA7517" stroke-width="2" marker-end="url(#arrow)"/>
+  <line x1="400" y1="260" x2="492" y2="226.5" stroke="#BA7517" stroke-width="2" marker-end="url(#arrow)"/>
+  <path d="M 436 260 A 36 36 0 0 0 433.8 247.7" fill="none" stroke="#5F5E5A" stroke-width="0.8"/>
+  <text x="441" y="256" font-size="12" fill="#2C2C2A">β</text>
+  <text x="452" y="226" font-size="13" fill="#854F0B">v</text>
+  <text x="447" y="280" font-size="12" fill="#854F0B" text-anchor="middle">v cos β</text>
+  <text x="502" y="250" font-size="12" fill="#854F0B">v sin β</text>
+  <text x="470" y="203" font-size="13" fill="#2C2C2A">L₁</text>
+  <circle cx="400" cy="260" r="3" fill="#2C2C2A"/>
+  <circle cx="220" cy="260" r="3" fill="#2C2C2A"/>
+  <text x="400" y="310" font-size="12" fill="#5F5E5A" text-anchor="middle">Hitch on rear axle (x, y)</text>
+  <text x="220" y="312" font-size="12" fill="#5F5E5A" text-anchor="middle">Trailer axle (x₂, y₂)</text>
+  <line x1="220" y1="330" x2="400" y2="330" stroke="#888780" stroke-width="0.8" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+  <text x="310" y="350" font-size="13" fill="#2C2C2A" text-anchor="middle">L₂</text>
+  <line x1="60" y1="140" x2="105" y2="140" stroke="#888780" stroke-width="0.8" marker-end="url(#arrow)"/>
+  <line x1="60" y1="140" x2="60" y2="95" stroke="#888780" stroke-width="0.8" marker-end="url(#arrow)"/>
+  <text x="112" y="144" font-size="12" fill="#5F5E5A">x</text>
+  <text x="56" y="86" font-size="12" fill="#5F5E5A">y</text>
+</svg>
