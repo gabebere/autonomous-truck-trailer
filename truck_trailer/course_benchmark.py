@@ -8,7 +8,7 @@ from pathlib import Path
 from time import perf_counter
 
 from .planning import (Motion, PLANNING_CASES, Plan, PlanningMap, Pose, _path,
-                       add_search_arguments, config_from_args, plan_path, wrap)
+                       add_search_arguments, config_from_args, path_quality, plan_path, wrap)
 from .simulation import COURSE_NAMES, InitialState, TruckTrailerSimulator
 
 
@@ -108,6 +108,7 @@ def main() -> None:
                     row["departure_config"] = asdict(config)
                 if plan:
                     row.update(expanded_nodes=plan.expanded_nodes, **validate_samples(sim, plan))
+                    row.update(path_quality(plan, PlanningMap(sim), config))
                     save(f"{name}-{mode}", plan)
                     if args.lqr:
                         from .challenges import run_challenge

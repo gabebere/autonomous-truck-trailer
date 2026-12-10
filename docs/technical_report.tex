@@ -11,7 +11,7 @@
 \fancyhf{}
 \fancyhead[L]{\small\color{muted} Autonomous Truck--Trailer}
 \fancyhead[R]{\small\color{muted} MuJoCo simulation}
-\fancyfoot[L]{\small\color{muted} Technical report \enspace / \enspace Revision 0.13}
+\fancyfoot[L]{\small\color{muted} Technical report \enspace / \enspace Revision 0.14}
 \fancyfoot[R]{\small\color{muted}\thepage}
 \setlength{\parindent}{0pt}
 \setlength{\parskip}{5pt}
@@ -550,6 +550,38 @@ Hard & 195.68 & 216 & 1311 & 47.73\\
 
 The original direct search found no route in 30,000 nodes for each case, even after increasing only its primitive length to 4.8 m. The improved search solved all three. All samples passed static contact and local kinematic checks. Start errors are within \(10^{-6}\unit{m}\) and \(10^{-6}\unit{rad}\). Forward-only departure search cannot solve every maneuver; auto mode can use direct search. Dynamic tracking and global optimality are unverified.
 
+\newpage
+\section{Clearance-aware path quality}
+The baseline search checks collision and prioritizes distance. The quality search retains the same hard collision and articulation checks. It adds soft costs for low obstacle clearance and large articulation. For each vehicle rectangle and obstacle pair, use the maximum separating-axis projection gap as a conservative estimate of separation. Take the minimum over all pairs, denoted \(d\).
+
+For a primitive of length \(\ell\), the revised cost is
+\[
+ c=\int_0^\ell\left[
+ 1+w_c\left(\max(0,1-d/d_{\rm pref})\right)^2
+ +w_\beta\left(\frac{\beta}{\beta_{\rm max}}\right)^2
+ \right]ds +0.12|\delta|.
+\]
+Use the existing motion samples to approximate the integral. The clearance cost is zero above the preferred gap. It remains finite in narrow passages. The quality portfolio compares the baseline and two quality profiles. The full profile uses \(d_{\rm pref}=2.5\unit{m}\), \(w_c=10\), \(w_\beta=1\). The moderate profile uses 2.0 m, 6 and 0.8. Select the lowest common-objective cost with a sampled minimum gap no smaller than the baseline's if the baseline exists.
+
+\begin{tabularx}{\linewidth}{@{}Y r r r r@{}}
+\toprule
+& \multicolumn{2}{c}{Length (m)} & \multicolumn{2}{c}{Estimated min. gap (m)}\\
+Course & Baseline & Quality & Baseline & Quality\\
+\midrule
+Easy & 60.67 & 59.38 & 0.081 & 1.255\\
+Medium & 59.15 & 59.37 & 0.152 & 0.260\\
+Hard & 195.68 & 205.44 & 0.083 & 1.152\\
+\bottomrule
+\end{tabularx}
+
+All paths passed the static MuJoCo contact check. A separate low-weight hard-course search (1.5 m, 4, 0.5) returned 194.52 m, a 0.273 m minimum gap and \(36.98^\circ\) peak articulation. The selected high-clearance path has \(53.68^\circ\) peak articulation. The metrics describe sampled geometry. They do not establish globally optimal paths or dynamic clearance.
+
+\subsection*{Spatial reference and timing}
+A Plan stores both axle positions and headings, cumulative distance, signed direction and steering. It has no velocity, time or acceleration reference. The follower supplies the speed command. The preview's pacing is independent of physics. Time parameterization and steering-rate-aware trajectory generation are separate from the current planning algorithm.
+
+\begin{verbatim}
+python -m truck_trailer.course_benchmark --mode search-only --quality
+\end{verbatim}
 \begingroup\small
 \begin{thebibliography}{9}
 \setlength{\itemsep}{0pt}

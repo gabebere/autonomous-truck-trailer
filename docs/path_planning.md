@@ -111,6 +111,44 @@ python -m truck_trailer.course_benchmark --mode search-only --search-strategy de
 
 `steering-steps` counts samples on each side of zero, so 6 means thirteen angles. Changes to the steering samples and state bins affect different parts of the algorithm. The motion length controls the distance between search nodes, not collision sampling. The `legacy` strategy keeps original parameters for reproducible comparison. Increasing only the original primitive length to 4.8 m still returned no route in all three cases at 30,000 nodes. Reproduce this ablation with `--search-strategy legacy --legacy-motion-length 4.8 --mode search-only` on the benchmark. The `departure` strategy uses only the new search. `auto` uses departure search on bounded maps and retains a direct-search fallback. Without `--search-only`, the original geometric connectors can still be tried before search.
 
+## Clearance-aware path quality
+
+The baseline expands collision-free primitives with a length and steering cost. It does not distinguish a path that passes 0.1 m from an obstacle from one with several meters of space. The quality-cost search retains the 0.06 m local-axis padding and 60° articulation bound, and adds a soft distance-weighted preference.
+
+For each sample, compute a conservative separation estimate `d` from the entire tractor and trailer envelope to every obstacle rectangle. For a pair of rectangles, the maximum separating-axis projection gap is a lower bound on Euclidean separation. Take the minimum over every vehicle-obstacle pair. This is a sampled planning metric, not a guarantee of continuous or dynamic clearance.
+
+The modified cumulative cost is the approximate integral of
+
+```text
+1 + w_c * max(0, 1 - d / d_pref)^2 + w_b * (beta / beta_limit)^2
+```
+
+over distance, plus the previous steering-magnitude penalty per motion. The clearance term is zero at or above the preferred distance; it is finite in narrow aisles. A high articulation term discourages large hitch angles. The weighted heuristic and endpoint fit remain unchanged.
+
+The `--quality` mode tests three profiles (original, moderate, full) within a shared expansion budget. It evaluates complete endpoint-fitted routes with the same quality objective and selects the least-cost candidate with sampled minimum clearance no worse than the baseline, when baseline exists. It does not establish the globally shortest or safest path. The full profile is 2.5 m preferred clearance, clearance weight 10, articulation weight 1; the moderate profile uses 2.0 m, 6, 0.8. The baseline and other profiles remain available for comparison.
+
+| Case | Baseline length (m) | Quality length (m) | Baseline min. gap (m) | Quality min. gap (m) |
+| --- | ---: | ---: | ---: | ---: |
+| Easy | 60.67 | 59.38 | 0.081 | 1.255 |
+| Medium | 59.15 | 59.37 | 0.152 | 0.260 |
+| Hard | 195.68 | 205.44 | 0.083 | 1.152 |
+
+All paths above pass the static MuJoCo contact checks. On the hard course, a lower-weight single-search alternative (1.5 m, 4, 0.5) returns 194.52 m, 0.273 m estimated minimum gap, and 36.98° peak articulation. The default quality portfolio's high-clearance hard route has 53.68° peak articulation. These illustrate the trade-off among distance, gap, and articulation.
+
+```sh
+python -m truck_trailer.course_benchmark --mode search-only --quality --output-dir quality-results
+mjpython -m truck_trailer.planning course-hard --quality --preview
+mjpython -m truck_trailer.planning course-hard --search-only --preferred-clearance 1.5 --clearance-weight 4 --articulation-weight 0.5 --preview
+```
+
+Quality costs apply to the bounded-map departure search and disable predefined connectors. The `--quality` flag selects the portfolio; specifying weights without that flag runs one weighted search. The benchmark reports sampled min/mean estimated gap, distance below preferred clearance, steering variation, and objective. The model, collision constraints, start configurations, and controller are unchanged.
+
+## Path versus velocity
+
+A `Plan` is a spatial reference: both axle positions, both headings, signed direction, steering reference and cumulative distance. Each `Motion` stores signed distance and steering. There are no timestamps, velocity or acceleration values. The follower selects speed and braking; the present LQR requests a constant signed speed until its endpoint. Preview pacing does not represent physical velocity.
+
+A separate time parameterization could later assign reference speed along the path subject to the speed, steering-rate, lateral-acceleration, and stopping constraints. It would preserve the planner/controller division of responsibility.
+
 ## Controller interface
 
 Call `plan_path(sim)` after resetting the selected challenge. The planner returns a `Plan` or `None`. Its points use world meters and radians, with forward along tractor heading. Both axle centers and both headings are included. `s_m` is cumulative traveled distance and increases in either gear. `direction` is 1 for forward, −1 for reverse, and 0 for the initial point. The direction and `steering_rad` describe the interval ending at that point. The `motions` array gives the same path as signed distance and steering segments.

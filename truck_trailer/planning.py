@@ -91,13 +91,21 @@ class SearchConfig:
     tractor_yaw_resolution: float = YAW_RESOLUTION
     trailer_yaw_resolution: float = TRAILER_YAW_RESOLUTION
     heuristic_weight: float = 6.0
+    preferred_clearance: float = 1.5
+    clearance_weight: float = 0.0
+    articulation_weight: float = 0.0
+    optimize_quality: bool = False
 
     def __post_init__(self):
         values = (self.motion_length, self.xy_resolution, self.tractor_yaw_resolution,
-                  self.trailer_yaw_resolution, self.heuristic_weight)
+                  self.trailer_yaw_resolution, self.heuristic_weight, self.preferred_clearance)
         if (not all(isfinite(v) and v > 0 for v in values) or self.steering_steps < 1
                 or self.motion_length < SAMPLE_SPACING):
             raise ValueError("positive search parameters required; motion length must be at least 0.15 m")
+        if not all(isfinite(v) and v >= 0 for v in (self.clearance_weight, self.articulation_weight)):
+            raise ValueError("quality weights must be nonnegative")
+        if self.optimize_quality and self.clearance_weight == self.articulation_weight == 0:
+            raise ValueError("quality comparison requires a positive quality weight")
 
 
 @dataclass(frozen=True)
@@ -167,6 +175,84 @@ class PlanningMap:
                 continue
             return False
         return True
+
+    def clearance(self, pose: Pose, cap: float = float("inf")) -> float:
+        """Conservative separation bound for the unpadded vehicle envelopes.
+
+        For each rectangle pair, the largest separating-axis projection gap
+        is a lower bound on Euclidean separation. Return the minimum over all
+        pairs. The existing independent padded collision test remains mandatory.
+        """
+        best = cap
+        for heading, shapes in ((pose.tractor_heading, self.tractor),
+                                (pose.trailer_heading, (self.trailer,))):
+            c, s = cos(heading), sin(heading)
+            ac, a_s = abs(c), abs(s)
+            for offset, hl, hw in shapes:
+                x = pose.tractor_x + offset * c
+                y = pose.tractor_y + offset * s
+                ex, ey = hl * ac + hw * a_s, hl * a_s + hw * ac
+                for ox, oy, hx, hy in self.obstacles:
+                    dx, dy = ox - x, oy - y
+                    gap = max(abs(dx) - ex - hx, abs(dy) - ey - hy)
+                    if gap >= best:
+                        continue
+                    gap = max(gap, abs(dx*c + dy*s) - hl - hx*ac - hy*a_s,
+                              abs(-dx*s + dy*c) - hw - hx*a_s - hy*ac)
+                    if gap < best:
+                        best = max(0.0, gap)
+                        if best == 0:
+                            return best
+        return best
+
+
+def _quality_density(pose: Pose, world: PlanningMap, config: SearchConfig) -> float:
+    cost = 0.0
+    if config.clearance_weight:
+        clearance = world.clearance(pose, config.preferred_clearance)
+        deficit = (config.preferred_clearance - clearance) / config.preferred_clearance
+        cost += config.clearance_weight * deficit ** 2
+    if config.articulation_weight:
+        beta = abs(wrap(pose.tractor_heading - pose.trailer_heading))
+        cost += config.articulation_weight * (beta / ARTICULATION_LIMIT) ** 2
+    return cost
+
+
+def _quality_end(pose: Pose, motion: Motion, world: PlanningMap,
+                 config: SearchConfig) -> tuple[Pose | None, float]:
+    """Check all motion samples and integrate the soft quality cost."""
+    penalty = 0.0
+    for pose, ds in _samples(pose, motion, world):
+        if not world.is_clear(pose):
+            return None, 0.0
+        penalty += ds * _quality_density(pose, world, config)
+    return pose, penalty
+
+
+def path_quality(plan: Plan, world: PlanningMap, config: SearchConfig) -> dict:
+    """Distance-weighted path metrics, measured on stored geometric samples."""
+    clearances, betas, distances = [], [], []
+    penalty = 0.0
+    for i, point in enumerate(plan.points):
+        pose = Pose(point.tractor_x, point.tractor_y, point.tractor_heading, point.trailer_heading)
+        ds = point.s_m - plan.points[i-1].s_m if i else 0.0
+        clearance = world.clearance(pose)
+        clearances.append(clearance)
+        betas.append(abs(wrap(pose.tractor_heading - pose.trailer_heading)))
+        distances.append(ds)
+        penalty += ds * (config.clearance_weight * max(0.0, 1 - clearance / config.preferred_clearance)**2
+                         + config.articulation_weight * (betas[-1] / ARTICULATION_LIMIT)**2)
+    length = plan.length_m
+    steering_cost = 0.12 * sum(abs(m.steering_rad) for m in plan.motions)
+    return {
+        "min_planned_clearance_m": min(clearances),
+        "mean_planned_clearance_m": sum(c*ds for c, ds in zip(clearances, distances)) / length if length else clearances[0],
+        "below_preferred_clearance_m": sum(ds for c, ds in zip(clearances, distances) if c < config.preferred_clearance),
+        "peak_articulation_rad": max(betas),
+        "quality_objective": length + steering_cost + penalty,
+        "steering_variation_rad": sum(abs(b.steering_rad - a.steering_rad)
+                                      for a, b in zip(plan.motions, plan.motions[1:])),
+    }
 
 
 class _YardGuidance:
@@ -618,10 +704,13 @@ def _departure_search(dock: Pose, start: Pose, world: PlanningMap, max_nodes: in
                         return _reverse_path(path), expanded
         for steering in steers:
             motion = Motion(config.motion_length, steering)
-            pose = _safe_end(node.pose, motion, world)
+            if config.clearance_weight or config.articulation_weight:
+                pose, penalty = _quality_end(node.pose, motion, world, config)
+            else:
+                pose, penalty = _safe_end(node.pose, motion, world), 0.0
             if pose is None:
                 continue
-            cost = node.cost + config.motion_length + 0.12 * abs(steering)
+            cost = node.cost + config.motion_length + 0.12 * abs(steering) + penalty
             key = _departure_key(pose, config)
             if cost >= costs.get(key, float("inf")):
                 continue
@@ -629,6 +718,54 @@ def _departure_search(dock: Pose, start: Pose, world: PlanningMap, max_nodes: in
             priority = cost + config.heuristic_weight * heuristic(pose)
             heappush(queue, (priority, next(serial), _Node(pose, motion, node, cost)))
     return None, expanded
+
+
+def _quality_search(dock: Pose, start: Pose, world: PlanningMap, max_nodes: int,
+                    config: SearchConfig) -> tuple[Plan | None, int]:
+    """Compare baseline, moderate and full soft-cost searches on a common objective.
+
+    The total node budget is shared. Return the lowest-cost candidate whose
+    sampled minimum clearance is no smaller than the baseline's, if present.
+    Every candidate is independently fitted to the same exact endpoint.
+    """
+    if max_nodes == 0:
+        return None, 0
+    profiles = (
+        replace(config, clearance_weight=0.0, articulation_weight=0.0, optimize_quality=False),
+        replace(config, clearance_weight=0.6 * config.clearance_weight,
+                articulation_weight=0.8 * config.articulation_weight,
+                preferred_clearance=0.8 * config.preferred_clearance, optimize_quality=False),
+        replace(config, optimize_quality=False),
+    )
+    candidates = []
+    expanded = 0
+    baseline_clearance = None
+    for index, profile in enumerate(profiles):
+        remaining = max_nodes - expanded
+        if remaining <= 0:
+            break
+        # Bound the exploratory trials, leaving the remaining budget for a
+        # normal search if none of the short trials produces a feasible route.
+        budget = min(1000, max(1, remaining // (len(profiles) - index)))
+        plan, count = _departure_search(dock, start, world, budget, profile)
+        expanded += count
+        if plan is None:
+            continue
+        metrics = path_quality(plan, world, config)
+        if index == 0:
+            baseline_clearance = metrics["min_planned_clearance_m"]
+        candidates.append((metrics, plan))
+    if not candidates and expanded < max_nodes:
+        plan, count = _departure_search(dock, start, world, max_nodes - expanded, profiles[-1])
+        expanded += count
+        if plan is not None:
+            candidates.append((path_quality(plan, world, config), plan))
+    if not candidates:
+        return None, expanded
+    eligible = [(m, p) for m, p in candidates
+                if baseline_clearance is None or m["min_planned_clearance_m"] >= baseline_clearance - 1e-9]
+    _, best = min(eligible, key=lambda item: item[0]["quality_objective"])
+    return replace(best, expanded_nodes=expanded), expanded
 
 
 def plan_path(sim: TruckTrailerSimulator, *, max_nodes: int = 30_000, search_only: bool = False,
@@ -653,6 +790,14 @@ def plan_path(sim: TruckTrailerSimulator, *, max_nodes: int = 30_000, search_onl
     errors = _end_errors(start, goal, world)
     if errors[0] <= POSITION_TOLERANCE and errors[1] <= HEADING_TOLERANCE:
         return _path(start, [], world, 0)
+
+    quality_requested = search_config is not None and (
+        search_config.optimize_quality or search_config.clearance_weight or search_config.articulation_weight)
+    if quality_requested:
+        if not world.bounds or search_strategy == "legacy":
+            raise ValueError("quality costs require departure search on a bounded map")
+        search_only = True
+        search_strategy = "departure"
 
     distance = hypot(start.tractor_x - goal.tractor_x, start.tractor_y - goal.tractor_y)
     if not search_only and distance <= 12:
@@ -684,7 +829,9 @@ def plan_path(sim: TruckTrailerSimulator, *, max_nodes: int = 30_000, search_onl
     expanded = 0
     if world.bounds and search_strategy != "legacy":
         budget = max_nodes if search_strategy == "departure" else (max_nodes * 4 + 4) // 5
-        plan, expanded = _departure_search(goal, start, world, budget, search_config or SearchConfig())
+        config = search_config or SearchConfig()
+        search = _quality_search if config.optimize_quality else _departure_search
+        plan, expanded = search(goal, start, world, budget, config)
         if plan is not None or search_strategy == "departure":
             return plan
     elif search_strategy == "departure":
@@ -783,6 +930,13 @@ def add_search_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--tractor-yaw-resolution", type=float, default=6.0, help="Heading bin width in degrees")
     parser.add_argument("--trailer-yaw-resolution", type=float, default=4.0, help="Heading bin width in degrees")
     parser.add_argument("--heuristic-weight", type=float, default=6.0)
+    parser.add_argument("--quality", action="store_true", help="Compare baseline and two quality-cost searches")
+    parser.add_argument("--preferred-clearance", type=float, default=None,
+                        help="Soft clearance target in meters")
+    parser.add_argument("--clearance-weight", type=float, default=None,
+                        help="Penalty per meter for moving close to obstacles")
+    parser.add_argument("--articulation-weight", type=float, default=None,
+                        help="Penalty per meter for high articulation")
 
 
 def config_from_args(args) -> SearchConfig:
@@ -790,7 +944,11 @@ def config_from_args(args) -> SearchConfig:
         raise ValueError("legacy motion length must be at least 0.15 m")
     return SearchConfig(args.motion_length, args.steering_steps, args.xy_resolution,
                         radians(args.tractor_yaw_resolution), radians(args.trailer_yaw_resolution),
-                        args.heuristic_weight)
+                        args.heuristic_weight,
+                        args.preferred_clearance if args.preferred_clearance is not None else (2.5 if args.quality else 1.5),
+                        args.clearance_weight if args.clearance_weight is not None else (10.0 if args.quality else 0.0),
+                        args.articulation_weight if args.articulation_weight is not None else (1.0 if args.quality else 0.0),
+                        args.quality)
 
 
 def main() -> None:

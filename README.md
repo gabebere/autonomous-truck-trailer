@@ -93,6 +93,15 @@ mjpython -m truck_trailer.planning course-medium --search-only --preview
 mjpython -m truck_trailer.planning course-hard --search-only --preview
 ```
 
+Prefer safer routes without changing the controller:
+
+```sh
+python -m truck_trailer.course_benchmark --mode search-only --quality --output-dir quality-results
+mjpython -m truck_trailer.planning course-hard --quality --preview
+```
+
+The quality mode compares length and soft clearance/articulation costs while keeping the original collision checks. See [path quality](docs/path_planning.md#clearance-aware-path-quality).
+
 The separately constructed hard-course witness remains available for comparison. The improved search never receives that reference. See [the benchmark details](docs/path_planning.md#progressive-obstacle-courses).
 
 ## Run checks
