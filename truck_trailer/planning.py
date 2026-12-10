@@ -801,9 +801,14 @@ def main() -> None:
     parser.add_argument("--max-nodes", type=int, default=30_000)
     parser.add_argument("--search-only", action="store_true", help="Skip the initial geometric connectors and test Hybrid A*")
     add_search_arguments(parser)
+    parser.add_argument("--lqr", action="store_true",
+                        help="Drive the plan in MuJoCo with the LQR path follower (with --preview: in the viewer)")
+    parser.add_argument("--playback-rate", type=float, default=1.0, help="LQR viewer speed, 0 for uncapped")
     args = parser.parse_args()
     if args.max_nodes < 0:
         parser.error("--max-nodes must be nonnegative")
+    if not isfinite(args.playback_rate) or args.playback_rate < 0:
+        parser.error("--playback-rate must be finite and nonnegative")
     try:
         config = config_from_args(args)
     except ValueError as exc:
@@ -820,9 +825,13 @@ def main() -> None:
         payload = json.dumps(asdict(plan), indent=2)
         if args.output:
             args.output.write_text(payload + "\n")
-        elif not args.preview:
+        elif not args.preview and not args.lqr:
             print(payload)
-        if args.preview:
+        if args.lqr:
+            from .planned_paths import drive_plan  # imported here: it depends on this module
+            result = drive_plan(sim, plan, viewer=args.preview, playback_rate=args.playback_rate)
+            print(json.dumps({"case": args.case, **result}, indent=2))
+        elif args.preview:
             try:
                 _preview(sim, plan)
             except KeyboardInterrupt:

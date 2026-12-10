@@ -98,8 +98,63 @@ The separately constructed hard-course witness remains available for comparison.
 ## Run checks
 
 ```sh
-python -m unittest discover -s tests -v
-TRUCK_TRAILER_TEST_RENDER=1 mjpython -m unittest discover -s tests -v
+python -m pytest tests
+TRUCK_TRAILER_TEST_RENDER=1 mjpython -m pytest tests
 ```
 
 The second command also exercises offscreen OpenGL rendering and ArUco detection. To build the report, run `tectonic docs/technical_report.tex`.
+
+## Kinematic simulator and LQR controller
+
+A simple kinematic model of the same truck and trailer, used to design and test a path-following LQR controller before running it in MuJoCo. Its vehicle parameters match the MuJoCo model (see `docs/parameters.md`).
+
+Uses the same virtual environment and `requirements.txt` as above. The controller is connected to the current Hybrid A* planner. Run the actual closed-loop benchmark and see [the integration results](docs/controller_integration.md):
+
+```sh
+python -m truck_trailer.course_benchmark --mode search-only --search-strategy departure --lqr --output-dir benchmark-results
+mjpython -m truck_trailer.planning course-medium --search-only --lqr --preview --playback-rate 4
+```
+
+The current LQR follows some paths but does not yet meet the docking tolerances.
+
+### Run
+
+```bash
+python scripts/run_scenarios.py    # LQR on the four test paths; plots go to outputs/
+python scripts/tune_lqr.py         # Q/R sweep with a trade-off plot
+python scripts/visualize_paths.py  # path overview + an animated GIF per path, and outputs/index.html
+python scripts/noise_study.py      # how the controller copes with sensor, process and actuator noise
+python scripts/rate_limit_study.py # how slow the steering can be before tracking breaks down
+python scripts/run_mujoco.py       # LQR driving the MuJoCo truck on the four paths (needs .venv-mujoco)
+python -m truck_trailer.challenges --lqr  # LQR following the Hybrid A* plans on the docking challenges (see AGENTS.md)
+pytest                             # tests
+```
+
+`run_scenarios.py` takes `--lateral`, `--heading`, `--beta` (starting errors) and `--speed`.
+
+### Layout
+
+| Path | Contents |
+|---|---|
+| `truck_trailer/model.py` | Kinematic truck + trailer model and RK4 integrator |
+| `truck_trailer/paths.py` | Path builder (lines, arcs, clothoids), the four test paths, path tracking |
+| `truck_trailer/lqr.py` | Linearized error model, LQR gains, curvature feedforward |
+| `truck_trailer/simulate.py` | Closed-loop simulation and metrics |
+| `truck_trailer/planned_paths.py` | Converts Hybrid A* plans into LQR paths; `--lqr` flag on the planner and challenge commands |
+| `truck_trailer/mujoco_bridge.py` | Runs the LQR controller on the MuJoCo vehicle (observation in, command out) |
+| `truck_trailer/noise.py` | Measurement, process and actuator noise models with sensor-grade presets |
+| `truck_trailer/plotting.py` | Result plots |
+| `truck_trailer/animation.py` | Path overview figure and top-down GIF animations |
+| `docs/kinematics.md` | Derivation of the kinematic model ([PDF](docs/kinematics.pdf)) |
+| `docs/lqr-tuning.md` | How to tune the controller |
+| `docs/simplifications.md` | Every simplification we've made and when to revisit it |
+| `docs/parameters.md` | Every system parameter in both sims: fixed vs ours to choose |
+
+### Test paths
+
+All are driven in reverse unless noted:
+
+1. **Straight:** 40 m straight line.
+2. **Arc into straight:** smooth 90° turn (R = 15 m, clothoid transitions) into a 20 m straight.
+3. **Circle:** full circle, R = 20 m.
+4. **Direction change:** pull forward 20 m, then reverse through a smooth 90° turn (R = 12 m) into a bay.

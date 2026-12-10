@@ -118,3 +118,5 @@ Call `plan_path(sim)` after resetting the selected challenge. The planner return
 The follower reads the current simulator `Observation` and returns `ControlCommand(velocity_cmd, steering_cmd)`, using m/s and radians. It chooses speeds, stops at direction changes, and handles steering-rate limits and tracking error. Plug that function into `run_challenge(case, controller)` to score the actual MuJoCo run. The planner supplies geometric references. The current path checks place the vehicle at each path sample and evaluate contact there. Tracking under acceleration, slip, and actuator lag requires a follower test.
 
 [Hybrid A* reference](https://ai.stanford.edu/~ddolgov/dolgov08gppSTAIR.html)
+
+For the integrated LQR, actual MuJoCo runs and baseline metrics, see [controller integration](controller_integration.md). Use `--lqr` together with `--search-only` to drive the updated search paths.

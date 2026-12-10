@@ -11,7 +11,7 @@
 \fancyhf{}
 \fancyhead[L]{\small\color{muted} Autonomous Truck--Trailer}
 \fancyhead[R]{\small\color{muted} MuJoCo simulation}
-\fancyfoot[L]{\small\color{muted} Technical report \enspace / \enspace Revision 0.12}
+\fancyfoot[L]{\small\color{muted} Technical report \enspace / \enspace Revision 0.13}
 \fancyfoot[R]{\small\color{muted}\thepage}
 \setlength{\parindent}{0pt}
 \setlength{\parskip}{5pt}
@@ -221,15 +221,15 @@ The mission is to place the trailer axle at a target position and heading. Bay 0
 \tikzset{box/.style={draw=ink,thick,rounded corners=2pt,align=center,minimum width=3.4cm,minimum height=1.15cm},flow/.style={->,thick,draw=ink}}
 \node[box,fill=accent!12] (map) at (0,0) {Map, initial pose\\and bay target};
 \node[box,fill=accent!12] (plan) at (4.4,0) {Geometric\\planner};
-\node[box,dashed,fill=orange!12] (follow) at (8.8,0) {Path follower\\pending integration};
+\node[box,fill=accent!12] (follow) at (8.8,0) {LQR path follower\\implemented};
 \node[box,fill=accent!12] (plant) at (8.8,-2.5) {MuJoCo plant\\and actuator loops};
 \node[box,fill=accent!12] (obs) at (4.4,-2.5) {Observation\\and sensors};
 \draw[flow] (map)--(plan);
 \draw[flow] (plan)--node[above]{Route}(follow);
 \draw[flow] (follow)--node[right]{$(v,\delta)_{\rm cmd}$}(plant);
 \draw[flow] (plant)--node[above]{State}(obs);
-\draw[->,thick,dashed,draw=orange!80!black] (obs.north)--++(0,.35)-|(follow.south);
-\node[anchor=west,align=left,text=muted] at (-1.7,-2.5) {Solid: implemented\\Dashed: pending};
+\draw[flow] (obs.north)--++(0,.35)-|(follow.south);
+\node[anchor=west,align=left,text=muted] at (-1.7,-2.5) {Implemented interfaces\\Ground-truth feedback};
 \end{tikzpicture}
 \end{center}
 
@@ -239,13 +239,13 @@ Layer & Input and output & Repository status\\
 \midrule
 Scene and plant & Commands, rigid-body parameters; motion and contacts & MuJoCo XML and \code{simulation.py}\\
 Planner & Start, target, geometry, map; reference poses and steering arcs & \code{planning.py}; nine predefined routes returned\\
-Path follower & Reference and observation; signed speed and steering targets & Interface defined; collaborator's tracking law awaits integration\\
+Path follower & Reference and observation; signed speed and steering targets & \code{planned\_paths.py}; LQR integrated\\
 Actuator control & Speed and steering targets; motor torques and front joint targets & Adapter and servos implemented\\
 Evaluator & Actual motion; goal error, contact, articulation, and clearance & \code{challenges.py}; controller callback interface\\
 \bottomrule
 \end{tabularx}
 
-A route describes configurations in space. A trajectory adds timing and speed. Tracking is the process of adjusting commands to make the actual system follow a reference. The current planner supplies a route and nominal steering per segment. The path follower must supply time-dependent execution.
+A route describes configurations in space. A trajectory adds timing and speed. Tracking is the process of adjusting commands to make the actual system follow a reference. The current planner supplies a route and nominal steering per segment. The LQR path follower supplies time-dependent execution.
 
 The planner operates independently of the tracking controller and MuJoCo time integration. It reads the known static map and ground-truth starting pose from the simulator. It uses a kinematic model of the vehicle. Both planner and tracker must agree on the geometry, state definitions, command bounds, and reference point. Thus the computation is separate, with a shared model and interface.
 
@@ -397,8 +397,8 @@ T_i=\operatorname{clip}\bigl[
 \]
 The front servos use MuJoCo position actuators with XML gains \(k_p=60000\) and \(k_v=1600\) and configured force limits. The adapter updates every \(10\unit{ms}\). The public step accepts a command for \(50\unit{ms}\). These low-level feedback loops are implemented.
 
-\subsection*{Path follower to be integrated}
-The collaborator's controller will read the reference and the current observation. It must select path progress and correct tracking errors. For example, define trailer cross-track error, heading error and articulation error as
+\subsection*{Implemented LQR path follower}
+The LQR controller reads the reference and the current observation. It selects path progress and corrects trailer cross-track, heading, and articulation errors:
 \[
 \begin{aligned}
 e_y&=(-\sin\theta_t^r,\cos\theta_t^r)^\mathsf{T}(p_t-p_t^r),\\
@@ -406,29 +406,34 @@ e_\theta&=\operatorname{wrap}(\theta_t-\theta_t^r),\\
 e_\beta&=\operatorname{wrap}(\beta-\beta^r).
 \end{aligned}
 \]
-The superscript \(r\) indicates a reference. A local linear controller could use \(u=u^r-Ke\). Its gain matrix depends on the model and direction of travel. A predictive controller could minimize tracking error over a horizon with bounds on steering, speed and articulation. These examples explain possible feedback laws. The collaborator's specific law and gains are pending integration.
+The path adapter samples the trailer axle track at about \(0.05\unit{m}\). Given signed trailer heading curvature \(\kappa\), the implemented LQR uses the steady-turn reference and steering feedforward:
+\[
+\beta^r=\arctan(L_t\kappa),\qquad
+\delta_{\rm ff}=\arctan\frac{L_c\kappa}{\sqrt{1+(L_t\kappa)^2}},
+\qquad
+\delta_{\rm cmd}=\delta_{\rm ff}-Ke .
+\]
+The fixed gain \(K\) depends on the direction of travel. The controller uses \(1\unit{m/s}\) speed commands until it passes the final reference point.
 
-The reference steering can serve as feedforward. The follower uses feedback to correct the actual motion, select speed, stop at gear changes, and achieve the target hold. Disturbances, steering lag, acceleration, and tire slip affect the physical plant. A comparable articulated planning and path-following architecture is described in \cite{ljungqvist}.
+The follower does not yet use the planned transient articulation and steering as feedforward or slow down before a stop. Steering lag, acceleration, and tire slip affect the physical plant. A comparable articulated planning and path-following architecture is described in \cite{ljungqvist}.
 
 \newpage
 \section{Controller interface and validation}
-The following interface example expects the collaborator to provide an implementation of the tracker. The tracker must return a \code{ControlCommand} for each observation.
+The integrated tracker returns a \code{ControlCommand} for each observation. The following example measures the current controller with actual physics:
 \begin{verbatim}
 from truck_trailer.planning import PLANNING_CASES, plan_path
 from truck_trailer.simulation import TruckTrailerSimulator
+from truck_trailer.planned_paths import PlannedPathFollower, plan_to_path
 from truck_trailer.challenges import run_challenge
-case = PLANNING_CASES["lot-parallel"]
+case = PLANNING_CASES["course-medium"]
 sim = TruckTrailerSimulator(case.scene)
 try:
     sim.reset(case.start)
-    route = plan_path(sim)
+    route = plan_path(sim, search_only=True)
 finally:
     sim.close()
-# Initialize tracker with route before calling the runner.
-def controller(observation, target_pose):
-    return tracker(observation)
-# Once the tracker exists:
-# result = run_challenge(case, controller, timeout_s=90.0)
+follower = PlannedPathFollower(plan_to_path(route))
+result = run_challenge(case, follower, timeout_s=2 * route.length_m + 30)
 \end{verbatim}
 
 The default challenge timeout is \(35\unit{s}\). The \(58.97\unit{m}\) parallel route consists of reverse motion. At the reverse limit of \(1\unit{m/s}\), it needs at least approximately \(59\unit{s}\) of motion. Acceleration, stopping and slower turns require more time. Choose a suitable timeout.
@@ -440,12 +445,38 @@ Check & Measures & Status\\
 Path preview & Shape of route and poses & Sets reference poses in MuJoCo\\
 Static contact test & Contact at returned poses & Passed for the nine returned routes\\
 Fixed-command dynamics & Physical response to commands & Straight test passed; disturbed starts missed or made contact\\
-Closed-loop tracking & Actual pose, stop, contact and articulation & Pending follower integration\\
+Closed-loop tracking & Actual pose, stop, contact and articulation & Integrated; docking tolerance not yet met\\
 Sensor-based navigation & Localization, obstacle estimation and feedback & Ideal sensors available; integrated estimator and online replanner pending\\
 \bottomrule
 \end{tabularx}
 
 The goal requires trailer position error at most \(0.05\unit{m}\), heading error at most \(3^\circ\), and both axle speeds at most \(0.05\unit{m/s}\) for one second. The runner exits on contact, excessive sampled articulation, timeout or successful hold. It measures actual trajectory clearance at each \(50\unit{ms}\) step. The static planner check cannot establish these dynamic results.
+
+\newpage
+\section*{Closed-loop integration baseline}
+The integration combines the LQR controller and the latest goal-to-start search. The controller uses the actual MuJoCo observation at each \(50\unit{ms}\) step. The table records the unchanged LQR law, before tuning or changes to the speed profile.
+
+\begin{tabularx}{\linewidth}{@{}Y Y r r r@{}}
+\toprule
+Case & Result & Error (m) & Heading (deg) & Peak (deg)\\
+\midrule
+Straight & Timeout & 0.391 & $<0.01$ & $<0.01$\\
+Offset left & Collision & 4.901 & 10.99 & 24.26\\
+Angled & Timeout & 0.379 & 1.44 & 23.33\\
+Easy & Articulation limit & 31.113 & 164.00 & 60.18\\
+Medium & Timeout & 0.374 & 3.54 & 54.66\\
+Hard & Timeout & 0.364 & 0.31 & 52.73\\
+\bottomrule
+\end{tabularx}
+
+The three course runs disable the predefined geometric connectors. The medium and hard runs reach the vicinity of the bay without collision. They stop outside the position tolerance. The easy run exceeds the articulation limit. The straight and angled runs stop beyond the target.
+
+The steady-turn reference assumes constant curvature. The planned arcs can have transient articulation and steering. The tracker drives at full speed until a segment ends, which produces stopping overshoot. The controller and path planner are integrated. Successful closed-loop docking remains unverified.
+
+\begin{verbatim}
+python -m truck_trailer.course_benchmark --mode search-only \
+  --search-strategy departure --lqr --output-dir benchmark-results
+\end{verbatim}
 
 \newpage
 \section{Progressive obstacle courses}

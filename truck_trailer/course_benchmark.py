@@ -72,6 +72,8 @@ def main() -> None:
     parser.add_argument("--output-dir", type=Path, help="Save report and successful paths as JSON")
     parser.add_argument("--case", choices=COURSE_NAMES, action="append", help="Repeat to select courses")
     parser.add_argument("--preview-witness", action="store_true", help="Preview the hard-course geometric witness")
+    parser.add_argument("--lqr", action="store_true",
+                        help="Also drive each found plan with Adam's LQR and score the actual MuJoCo run")
     add_search_arguments(parser)
     args = parser.parse_args()
     if args.max_nodes < 0:
@@ -107,6 +109,19 @@ def main() -> None:
                 if plan:
                     row.update(expanded_nodes=plan.expanded_nodes, **validate_samples(sim, plan))
                     save(f"{name}-{mode}", plan)
+                    if args.lqr:
+                        from .challenges import run_challenge
+                        from .planned_paths import PlannedPathFollower, plan_to_path
+                        import numpy as np
+                        follower = PlannedPathFollower(plan_to_path(plan, name))
+                        result = run_challenge(case, follower, timeout_s=2 * plan.length_m + 30)
+                        closed_loop = asdict(result)
+                        if follower.errors:
+                            errors = np.asarray(follower.errors)
+                            closed_loop.update(
+                                tracking_rms_m=float(np.sqrt(np.mean(errors[:, 0] ** 2))),
+                                tracking_max_m=float(np.abs(errors[:, 0]).max()))
+                        row["lqr"] = closed_loop
                 results.append(row)
                 print(json.dumps(row), flush=True)
             if name == "course-hard":

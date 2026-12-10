@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="680" height="225" viewBox="0 150 680 225" role="img" font-family="Helvetica, Arial, sans-serif">
+  <title>Hitch velocity decomposition</title>
+  <desc>A trailer of length L2 runs from the trailer axle to the hitch. The hitch moves at speed v along the truck heading, at angle beta from the trailer. That velocity splits into v cos beta along the trailer and v sin beta across it; the sideways part rotates the trailer about its axle at rate v sin beta over L2.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M2 1L8 5L2 9" fill="none" stroke="context-stroke" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/>
+    </marker>
+  </defs>
+  <rect width="680" height="375" fill="#ffffff"/>
+  <line x1="150" y1="250" x2="430" y2="250" stroke="#2C2C2A" stroke-width="2"/>
+  <line x1="150" y1="215" x2="150" y2="285" stroke="#2C2C2A" stroke-width="1"/>
+  <line x1="138" y1="215" x2="162" y2="215" stroke="#2C2C2A" stroke-width="5" stroke-linecap="round"/>
+  <line x1="138" y1="285" x2="162" y2="285" stroke="#2C2C2A" stroke-width="5" stroke-linecap="round"/>
+  <line x1="447.5" y1="280.3" x2="412.5" y2="219.7" stroke="#2C2C2A" stroke-width="1"/>
+  <line x1="457.9" y1="274.3" x2="437.1" y2="286.3" stroke="#2C2C2A" stroke-width="5" stroke-linecap="round"/>
+  <line x1="422.9" y1="213.7" x2="402.1" y2="225.7" stroke="#2C2C2A" stroke-width="5" stroke-linecap="round"/>
+  <line x1="430" y1="250" x2="560" y2="175" stroke="#888780" stroke-width="0.8" stroke-dasharray="4 3"/>
+  <text x="566" y="172" font-size="12" fill="#5F5E5A">Truck heading</text>
+  <line x1="430" y1="250" x2="532" y2="191" stroke="#BA7517" stroke-width="2" marker-end="url(#arrow)"/>
+  <line x1="430" y1="250" x2="532" y2="250" stroke="#BA7517" stroke-width="2" marker-end="url(#arrow)"/>
+  <line x1="534" y1="250" x2="534" y2="193" stroke="#BA7517" stroke-width="2" marker-end="url(#arrow)"/>
+  <path d="M 470 250 A 40 40 0 0 0 464.6 230" fill="none" stroke="#5F5E5A" stroke-width="0.8"/>
+  <text x="476" y="243" font-size="12" fill="#2C2C2A">β</text>
+  <text x="466" y="208" font-size="13" fill="#854F0B">v</text>
+  <text x="490" y="272" font-size="12" fill="#854F0B" text-anchor="middle">v cos β</text>
+  <text x="542" y="224" font-size="12" fill="#854F0B">v sin β</text>
+  <path d="M 192.3 265.4 A 45 45 0 0 0 186.9 224.2" fill="none" stroke="#BA7517" stroke-width="1.2" marker-end="url(#arrow)"/>
+  <text x="150" y="190" font-size="12" fill="#5F5E5A" text-anchor="middle">Trailer rotates about its axle</text>
+  <circle cx="150" cy="250" r="3" fill="#2C2C2A"/>
+  <circle cx="430" cy="250" r="3" fill="#2C2C2A"/>
+  <line x1="150" y1="305" x2="430" y2="305" stroke="#888780" stroke-width="0.8" marker-start="url(#arrow)" marker-end="url(#arrow)"/>
+  <text x="290" y="325" font-size="13" fill="#2C2C2A" text-anchor="middle">L₂</text>
+  <text x="150" y="325" font-size="12" fill="#5F5E5A" text-anchor="middle">Trailer axle</text>
+  <text x="430" y="325" font-size="12" fill="#5F5E5A" text-anchor="middle">Hitch</text>
+  <text x="290" y="358" font-size="14" fill="#2C2C2A" text-anchor="middle">θ̇₂ = v·sin β / L₂</text>
+</svg>
