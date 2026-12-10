@@ -34,6 +34,7 @@ PLANNING_CASES = CHALLENGES | {
     "course-easy-aligned": Challenge("course-easy-aligned", "course-easy", InitialState(6, 0.22)),
     "course-medium": Challenge("course-medium", "course-medium", InitialState(17.9, 12.4, pi / 2, pi / 2)),
     "course-hard": Challenge("course-hard", "course-hard", InitialState(158.32337649086315, 15.0, 0.0, 0.02351357418295441)),
+    "course-maneuver": Challenge("course-maneuver", "course-maneuver", InitialState(-6, 9.5)),
 }
 
 
@@ -611,13 +612,14 @@ def _departure_key(pose: Pose, config: SearchConfig) -> tuple[int, ...]:
 def _departure_refine(prefix: Pose, seed: list[Motion], target: Pose,
                       world: PlanningMap) -> list[Motion] | None:
     """Refine only the searched suffix; fit the full four-dimensional endpoint."""
-    initial = np.array([[m.distance_m, m.steering_rad] for m in seed]).ravel()
+    directions = np.sign([m.distance_m for m in seed])
+    initial = np.array([[abs(m.distance_m), m.steering_rad] for m in seed]).ravel()
     lower = [0.15, -STEERING_LIMIT] * len(seed)
     upper = np.column_stack((np.maximum(3.0, initial[::2] + 1.4),
                              np.full(len(seed), STEERING_LIMIT))).ravel()
 
     def decode(params):
-        return [Motion(float(d), float(a)) for d, a in params.reshape(-1, 2)]
+        return [Motion(float(sign * d), float(a)) for sign, (d, a) in zip(directions, params.reshape(-1, 2))]
 
     def residual(params):
         pose = prefix
@@ -658,8 +660,10 @@ def _reverse_path(departure: Plan) -> Plan:
 
 
 def _departure_search(dock: Pose, start: Pose, world: PlanningMap, max_nodes: int,
-                      config: SearchConfig) -> tuple[Plan | None, int]:
-    """Search forward from the dock, then reverse the sampled articulated route.
+                      config: SearchConfig, *, mixed: bool = False) -> tuple[Plan | None, int]:
+    """Search from the dock, then reverse the sampled articulated route.
+
+    The optional mixed mode expands both gears and keeps gear in the state key.
 
     This searches generic constant-steering primitives rather than using
     any of the predefined geometric maneuver connectors.
@@ -679,16 +683,21 @@ def _departure_search(dock: Pose, start: Pose, world: PlanningMap, max_nodes: in
     root = _Node(dock, None, None, 0.0)
     serial = count()
     queue = [(heuristic(dock), next(serial), root)]
-    costs = {_departure_key(dock, config): 0.0}
+    def key(pose, gear):
+        base = _departure_key(pose, config)
+        return (*base, gear) if mixed else base
+
+    costs = {key(dock, 0): 0.0}
     steers = tuple(STEERING_LIMIT * n / config.steering_steps
                    for n in range(-config.steering_steps, config.steering_steps + 1))
     expanded, refinements = 0, 0
     while queue and expanded < max_nodes:
         _, _, node = heappop(queue)
-        if node.cost > costs[_departure_key(node.pose, config)]:
+        gear = 0 if node.motion is None else (1 if node.motion.distance_m > 0 else -1)
+        if node.cost > costs[key(node.pose, gear)]:
             continue
         expanded += 1
-        if _heuristic(node.pose, start) < 7.0 and node.motion and refinements < 250:
+        if _heuristic(node.pose, start) < (6.0 if mixed else 7.0) and node.motion and refinements < (150 if mixed else 250):
             refinements += 1
             prefix, tail = node, []
             for _ in range(9):
@@ -702,21 +711,24 @@ def _departure_search(dock: Pose, start: Pose, world: PlanningMap, max_nodes: in
                     path = _path(dock, _motions_to(prefix) + refined, world, expanded)
                     if path is not None:
                         return _reverse_path(path), expanded
-        for steering in steers:
-            motion = Motion(config.motion_length, steering)
-            if config.clearance_weight or config.articulation_weight:
-                pose, penalty = _quality_end(node.pose, motion, world, config)
-            else:
-                pose, penalty = _safe_end(node.pose, motion, world), 0.0
-            if pose is None:
-                continue
-            cost = node.cost + config.motion_length + 0.12 * abs(steering) + penalty
-            key = _departure_key(pose, config)
-            if cost >= costs.get(key, float("inf")):
-                continue
-            costs[key] = cost
-            priority = cost + config.heuristic_weight * heuristic(pose)
-            heappush(queue, (priority, next(serial), _Node(pose, motion, node, cost)))
+        for direction in ((1, -1) if mixed else (1,)):
+            for steering in steers:
+                motion = Motion(direction * config.motion_length, steering)
+                if config.clearance_weight or config.articulation_weight:
+                    pose, penalty = _quality_end(node.pose, motion, world, config)
+                else:
+                    pose, penalty = _safe_end(node.pose, motion, world), 0.0
+                if pose is None:
+                    continue
+                cost = node.cost + config.motion_length + 0.12 * abs(steering) + penalty
+                if mixed:
+                    cost += (0.8 if gear == -direction else 0.0) + (0.1 * config.motion_length if direction < 0 else 0.0)
+                state_key = key(pose, direction)
+                if cost >= costs.get(state_key, float("inf")):
+                    continue
+                costs[state_key] = cost
+                priority = cost + config.heuristic_weight * heuristic(pose)
+                heappush(queue, (priority, next(serial), _Node(pose, motion, node, cost)))
     return None, expanded
 
 
@@ -774,7 +786,7 @@ def plan_path(sim: TruckTrailerSimulator, *, max_nodes: int = 30_000, search_onl
     """Plan from the current pose to the scene's static trailer-axle target."""
     if not isfinite(legacy_motion_length) or legacy_motion_length < SAMPLE_SPACING:
         raise ValueError("legacy motion length must be at least 0.15 m")
-    if search_strategy not in ("auto", "legacy", "departure"):
+    if search_strategy not in ("auto", "legacy", "departure", "mixed"):
         raise ValueError("unknown search strategy")
     target = sim.target_pose
     if target is None:
@@ -797,7 +809,8 @@ def plan_path(sim: TruckTrailerSimulator, *, max_nodes: int = 30_000, search_onl
         if not world.bounds or search_strategy == "legacy":
             raise ValueError("quality costs require departure search on a bounded map")
         search_only = True
-        search_strategy = "departure"
+        if search_strategy != "mixed":
+            search_strategy = "departure"
 
     distance = hypot(start.tractor_x - goal.tractor_x, start.tractor_y - goal.tractor_y)
     if not search_only and distance <= 12:
@@ -828,13 +841,18 @@ def plan_path(sim: TruckTrailerSimulator, *, max_nodes: int = 30_000, search_onl
             return _path(start, connector, world, 0)
     expanded = 0
     if world.bounds and search_strategy != "legacy":
-        budget = max_nodes if search_strategy == "departure" else (max_nodes * 4 + 4) // 5
+        budget = max_nodes if search_strategy in ("departure", "mixed") else (max_nodes * 4 + 4) // 5
         config = search_config or SearchConfig()
-        search = _quality_search if config.optimize_quality else _departure_search
-        plan, expanded = search(goal, start, world, budget, config)
-        if plan is not None or search_strategy == "departure":
+        if search_strategy == "mixed":
+            if config.optimize_quality:
+                raise ValueError("quality portfolio currently supports forward-only departure search")
+            plan, expanded = _departure_search(goal, start, world, budget, config, mixed=True)
+        else:
+            search = _quality_search if config.optimize_quality else _departure_search
+            plan, expanded = search(goal, start, world, budget, config)
+        if plan is not None or search_strategy in ("departure", "mixed"):
             return plan
-    elif search_strategy == "departure":
+    elif search_strategy in ("departure", "mixed"):
         raise ValueError("departure search needs a bounded map")
     result = _search(start, goal, world, max_nodes - expanded, motion_length=legacy_motion_length)
     return _path(start, result[0], world, result[1] + expanded) if result else None
@@ -920,8 +938,8 @@ def _preview(sim: TruckTrailerSimulator, plan: Plan) -> None:
 
 
 def add_search_arguments(parser: argparse.ArgumentParser) -> None:
-    parser.add_argument("--search-strategy", choices=("auto", "legacy", "departure"), default="auto",
-                        help="Auto uses goal-to-start search for enclosed maps; legacy uses direct search")
+    parser.add_argument("--search-strategy", choices=("auto", "legacy", "departure", "mixed"), default="auto",
+                        help="Departure searches forward from the dock; mixed also expands reverse; legacy searches directly")
     parser.add_argument("--motion-length", type=float, default=4.8, help="Departure primitive length in meters")
     parser.add_argument("--legacy-motion-length", type=float, default=MOTION_LENGTH,
                         help="Direct search primitive length for controlled comparisons")

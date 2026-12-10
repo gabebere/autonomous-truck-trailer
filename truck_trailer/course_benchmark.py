@@ -9,7 +9,7 @@ from time import perf_counter
 
 from .planning import (Motion, PLANNING_CASES, Plan, PlanningMap, Pose, _path,
                        add_search_arguments, config_from_args, path_quality, plan_path, wrap)
-from .simulation import COURSE_NAMES, InitialState, TruckTrailerSimulator
+from .simulation import COURSE_NAMES, MANEUVER_COURSE, InitialState, TruckTrailerSimulator
 
 
 def hard_course_witness(sim: TruckTrailerSimulator) -> Plan:
@@ -70,7 +70,7 @@ def main() -> None:
     parser.add_argument("--mode", choices=("auto", "search-only", "both"), default="both")
     parser.add_argument("--max-nodes", type=int, default=30_000)
     parser.add_argument("--output-dir", type=Path, help="Save report and successful paths as JSON")
-    parser.add_argument("--case", choices=COURSE_NAMES, action="append", help="Repeat to select courses")
+    parser.add_argument("--case", choices=(*COURSE_NAMES, MANEUVER_COURSE), action="append", help="Repeat to select courses")
     parser.add_argument("--preview-witness", action="store_true", help="Preview the hard-course geometric witness")
     parser.add_argument("--lqr", action="store_true",
                         help="Also drive each found plan with Adam's LQR and score the actual MuJoCo run")

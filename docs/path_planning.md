@@ -147,7 +147,7 @@ Quality costs apply to the bounded-map departure search and disable predefined c
 
 A `Plan` is a spatial reference: both axle positions, both headings, signed direction, steering reference and cumulative distance. Each `Motion` stores signed distance and steering. There are no timestamps, velocity or acceleration values. The follower selects speed and braking; the present LQR requests a constant signed speed until its endpoint. Preview pacing does not represent physical velocity.
 
-A separate time parameterization could later assign reference speed along the path subject to the speed, steering-rate, lateral-acceleration, and stopping constraints. It would preserve the planner/controller division of responsibility.
+The separate [spatial trajectory generator](trajectory_generation.md) now smooths steering and assigns upper speed bounds along the path without forcing a timing law. The controller retains velocity freedom. The original Plan remains unchanged.
 
 ## Controller interface
 

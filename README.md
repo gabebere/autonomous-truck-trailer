@@ -104,6 +104,18 @@ The quality mode compares length and soft clearance/articulation costs while kee
 
 The separately constructed hard-course witness remains available for comparison. The improved search never receives that reference. See [the benchmark details](docs/path_planning.md#progressive-obstacle-courses).
 
+## Spatial trajectory and mixed-gear challenge
+
+The trajectory generator smooths steering and exports an admissible speed envelope rather than prescribing a time-indexed velocity. Adam's LQR remains unchanged.
+
+```sh
+python -m truck_trailer.trajectory course-hard --quality --output hard-reference.json
+mjpython -m truck_trailer.trajectory course-maneuver --search-strategy mixed --output maneuver-reference.json --preview
+python -m truck_trailer.course_benchmark --case course-maneuver --mode search-only --search-strategy mixed
+```
+
+See [trajectory generation](docs/trajectory_generation.md) for the speed-envelope interface and verified results.
+
 ## Run checks
 
 ```sh

@@ -11,7 +11,7 @@
 \fancyhf{}
 \fancyhead[L]{\small\color{muted} Autonomous Truck--Trailer}
 \fancyhead[R]{\small\color{muted} MuJoCo simulation}
-\fancyfoot[L]{\small\color{muted} Technical report \enspace / \enspace Revision 0.14}
+\fancyfoot[L]{\small\color{muted} Technical report \enspace / \enspace Revision 0.15}
 \fancyfoot[R]{\small\color{muted}\thepage}
 \setlength{\parindent}{0pt}
 \setlength{\parskip}{5pt}
@@ -577,10 +577,43 @@ Hard & 195.68 & 205.44 & 0.083 & 1.152\\
 All paths passed the static MuJoCo contact check. A separate low-weight hard-course search (1.5 m, 4, 0.5) returned 194.52 m, a 0.273 m minimum gap and \(36.98^\circ\) peak articulation. The selected high-clearance path has \(53.68^\circ\) peak articulation. The metrics describe sampled geometry. They do not establish globally optimal paths or dynamic clearance.
 
 \subsection*{Spatial reference and timing}
-A Plan stores both axle positions and headings, cumulative distance, signed direction and steering. It has no velocity, time or acceleration reference. The follower supplies the speed command. The preview's pacing is independent of physics. Time parameterization and steering-rate-aware trajectory generation are separate from the current planning algorithm.
+A Plan stores both axle positions and headings, cumulative distance, signed direction and steering. It has no velocity, time or acceleration reference. The follower supplies the speed command. The preview's pacing is independent of physics. The separate trajectory generator supplies smoothed spatial steering and speed bounds; see Section 17.
 
 \begin{verbatim}
 python -m truck_trailer.course_benchmark --mode search-only --quality
+\end{verbatim}
+\newpage
+\section{Spatial trajectory generation and velocity freedom}
+The trajectory generator provides the controller with a spatial steering reference and an upper speed bound. The controller selects its speed. The reference has no timestamps. It requires zero speed at the end of each segment and at changes of gear.
+
+Replace steering jumps with linear ramps in path distance. Use a default ramp length of \(0.8\unit{m}\). Fit bounded changes in the searched lengths and angles to match the full endpoint. Integrate each run in the stable forward direction and reverse its samples for reverse travel. Check obstacles, articulation and sampled gap. Reject blends with more than \(0.02\unit{m}\) loss of minimum estimated gap. If a moving blend fails, retain the searched path with stationary steering transitions.
+
+Let \(C=\max(|\tan\delta|/L_c,|\sin\beta\cos\beta|/L_t)\). The nodal speed envelope accounts for both tractor and trailer lateral acceleration and steering rate:
+\[
+ |v|\le \min\left(v_{\rm gear},\frac{\dot\delta_{\rm max}}{|d\delta/ds|},
+                    \sqrt{\frac{a_{\rm lat}}{C}}\right).
+\]
+Omit terms with zero denominator. Propagate speed bounds from mandatory stops using \(v_{i+1}^2\le v_i^2+2a\Delta s\) and the corresponding backward braking pass. Use provisional acceleration, braking and lateral bounds of 0.4, 0.5 and \(0.5\unit{m/s^2}\). These are generator parameters. The LQR remains unchanged and does not yet consume this reference.
+
+\subsection*{Mixed-gear obstacle course}
+The new 63 m by 42 m maneuver yard starts the rig in a blind lane. All seven 1.2 m reverse primitives are blocked. Mixed-gear goal-to-start search includes gear in the state key and penalizes gear changes. It generates a route of 86.77 m with 5,488 expansions and five gear changes.
+
+\begin{tabularx}{\linewidth}{@{}Y r r r r@{}}
+\toprule
+Course & Length (m) & Moving blends & Gear changes & Min. gap (m)\\
+\midrule
+Easy & 59.38 & 1 & 0 & 1.244\\
+Medium & 59.36 & 1 & 0 & 0.258\\
+Hard & 205.44 & 1 & 0 & 1.174\\
+Maneuver & 86.76 & 4 & 5 & 0.223\\
+\bottomrule
+\end{tabularx}
+
+All 3,261 reference samples passed static contact, local kinematic and nodal envelope checks. No additional stationary steering transitions were needed on these routes. The results do not establish physical tracking.
+
+\begin{verbatim}
+python -m truck_trailer.trajectory course-maneuver \
+  --search-strategy mixed --output maneuver-reference.json
 \end{verbatim}
 \begingroup\small
 \begin{thebibliography}{9}
