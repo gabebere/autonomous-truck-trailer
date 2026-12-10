@@ -56,6 +56,30 @@ The parallel case starts with the tractor rear axle at (17.9, 12.4) m and both h
 
 Every returned sample passed the static MuJoCo contact check. These results measure geometric planning. Controller tracking remains a separate test.
 
+## Progressive obstacle courses
+
+The benchmark compares the normal connector-plus-search planner with Hybrid A* without initial connectors. Terminal least-squares refinement remains available in both modes.
+
+| Case | Map and start | Normal planner | Search-only |
+| --- | --- | --- | --- |
+| course-easy | 63 × 36 m; constrained approach, two extra gate walls; tractor starts (6, 0.22) m | 22.54 m, 18 nodes | 22.54 m, 18 nodes |
+| course-medium | 63 × 36 m; blocked north aisle, rig starts parallel to the center wall | 58.97 m, connector | No route within 30,000-node budget |
+| course-hard | 209 × 64 m; three alternating walls with north, south, north openings from the bay | No route within budget | No route within budget |
+
+The hard case has a separate geometric witness. It starts with the tractor rear axle at (158.3234, 15) m, tractor heading 0°, and trailer heading approximately 1.347°. The witness integrates a forward departure with radius-12 m arcs and straight segments, then reverses the sampled poses. The 202.79 m route passes all 1,356 static contact checks and reaches the target. Its peak articulation is 27.93°. The search does not receive this witness. It demonstrates geometric feasibility, not dynamic tracking. Reversing the stored samples avoids accumulated error during long, unstable reverse integration.
+
+```sh
+python -m truck_trailer.course_benchmark --output-dir benchmark-results
+python -m truck_trailer.course_benchmark --mode search-only --max-nodes 5000
+mjpython -m truck_trailer.planning course-easy --search-only --preview
+mjpython -m truck_trailer.planning course-medium --preview
+mjpython -m truck_trailer.course_benchmark --case course-hard --mode search-only --max-nodes 0 --preview-witness
+```
+
+The benchmark prints one JSON record per case and mode. It records wall-clock planning time, the configured node budget, nodes expanded when a route is found, path length, terminal errors, peak articulation, and the result of a static MuJoCo contact check. With an output directory it also saves the results and reference points. A no-route result does not establish that a map is infeasible. Increase the budget or change the planner and rerun the same cases to compare results.
+
+The maps are editable MJCF files in `models/scenes/course-*.xml`. All use the same vehicle assets, target and command limits. Preserve the benchmark cases when adding new variants.
+
 ## Controller interface
 
 Call `plan_path(sim)` after resetting the selected challenge. The planner returns a `Plan` or `None`. Its points use world meters and radians, with forward along tractor heading. Both axle centers and both headings are included. `s_m` is cumulative traveled distance and increases in either gear. `direction` is 1 for forward, −1 for reverse, and 0 for the initial point. The direction and `steering_rad` describe the interval ending at that point. The `motions` array gives the same path as signed distance and steering segments.

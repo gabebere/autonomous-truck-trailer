@@ -10,7 +10,8 @@ from numpy.typing import NDArray
 
 
 SCENES = Path(__file__).resolve().parents[1] / "models" / "scenes"
-SCENE_NAMES = ("bench", "yard", "yard-narrow", "yard-blocked", "parking-lot")
+COURSE_NAMES = ("course-easy", "course-medium", "course-hard")
+SCENE_NAMES = ("bench", "yard", "yard-narrow", "yard-blocked", "parking-lot", *COURSE_NAMES)
 CONTROL_PERIOD = 0.05
 ACTUATOR_PERIOD = 0.01
 VELOCITY_LIMITS = (-1.0, 3.0)
@@ -75,6 +76,8 @@ class CameraFrame:
 def _load_scene(scene: str) -> mujoco.MjModel:
     if scene in ("bench", "yard", "parking-lot"):
         return mujoco.MjModel.from_xml_path(str(SCENES / f"{scene}.xml"))
+    if scene in COURSE_NAMES:
+        return mujoco.MjModel.from_xml_path(str(SCENES / f"{scene}.xml"))
     if scene not in SCENE_NAMES:
         raise ValueError(f"scene must be one of {', '.join(SCENE_NAMES)}")
     spec = mujoco.MjSpec.from_file(str(SCENES / "yard.xml"))
@@ -100,7 +103,7 @@ class TruckTrailerSimulator:
         self.model = _load_scene(scene)
         self.data = mujoco.MjData(self.model)
         self.parking_bounds = None
-        if scene == "parking-lot":
+        if scene == "parking-lot" or scene in COURSE_NAMES:
             west, east, south, north = (
                 self.model.geom(f"perimeter_{side}") for side in ("west", "east", "south", "north")
             )

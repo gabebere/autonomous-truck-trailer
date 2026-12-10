@@ -1,0 +1,6 @@
+<mujoco model="course 2: forced south-aisle maneuver">
+  <include file="parking-lot.xml"/>
+  <worldbody>
+    <geom name="course_north_block" class="environment" type="box" pos="13 8.2 .9" size=".8 3 .9" rgba=".67 .53 .31 1"/>
+  </worldbody>
+</mujoco>

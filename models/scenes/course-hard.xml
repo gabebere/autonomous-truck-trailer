@@ -1,0 +1,13 @@
+<mujoco model="Obstacle course">
+  <include file="yard.xml"/>
+  <worldbody>
+    <!-- Interior perimeter: x = -32 to 177 m, y = -32 to 32 m. -->
+    <geom name="perimeter_west" class="environment" type="box" pos="-32.25 0 .9" size=".25 32.5 .9" rgba=".38 .45 .49 1"/>
+    <geom name="perimeter_east" class="environment" type="box" pos="177.25 0 .9" size=".25 32.5 .9" rgba=".38 .45 .49 1"/>
+    <geom name="perimeter_south" class="environment" type="box" pos="72.5 -32.25 .9" size="104.5 .25 .9" rgba=".38 .45 .49 1"/>
+    <geom name="perimeter_north" class="environment" type="box" pos="72.5 32.25 .9" size="104.5 .25 .9" rgba=".38 .45 .49 1"/>
+    <geom name="course_wall_1" class="environment" type="box" pos="25 -15 1.3" size=".65 17 1.3" rgba=".67 .53 .31 1"/>
+    <geom name="course_wall_2" class="environment" type="box" pos="80 15 1.3" size=".65 17 1.3" rgba=".67 .53 .31 1"/>
+    <geom name="course_wall_3" class="environment" type="box" pos="135 -15 1.3" size=".65 17 1.3" rgba=".67 .53 .31 1"/>
+  </worldbody>
+</mujoco>

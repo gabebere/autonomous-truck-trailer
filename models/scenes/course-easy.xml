@@ -1,0 +1,7 @@
+<mujoco model="course 1: constrained approach">
+  <include file="parking-lot.xml"/>
+  <worldbody>
+    <geom name="course_gate_north" class="environment" type="box" pos="-5 3.5 .9" size="3.5 .45 .9" rgba=".67 .53 .31 1"/>
+    <geom name="course_gate_south" class="environment" type="box" pos="-5 -3.5 .9" size="3.5 .45 .9" rgba=".67 .53 .31 1"/>
+  </worldbody>
+</mujoco>

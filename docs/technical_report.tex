@@ -11,7 +11,7 @@
 \fancyhf{}
 \fancyhead[L]{\small\color{muted} Autonomous Truck--Trailer}
 \fancyhead[R]{\small\color{muted} MuJoCo simulation}
-\fancyfoot[L]{\small\color{muted} Technical report \enspace / \enspace Revision 0.9}
+\fancyfoot[L]{\small\color{muted} Technical report \enspace / \enspace Revision 0.10}
 \fancyfoot[R]{\small\color{muted}\thepage}
 \setlength{\parindent}{0pt}
 \setlength{\parskip}{5pt}
@@ -446,6 +446,39 @@ Sensor-based navigation & Localization, obstacle estimation and feedback & Ideal
 \end{tabularx}
 
 The goal requires trailer position error at most \(0.05\unit{m}\), heading error at most \(3^\circ\), and both axle speeds at most \(0.05\unit{m/s}\) for one second. The runner exits on contact, excessive sampled articulation, timeout or successful hold. It measures actual trajectory clearance at each \(50\unit{ms}\) step. The static planner check cannot establish these dynamic results.
+
+\newpage
+\section{Progressive obstacle courses}
+The three MJCF course files provide repeatable static maps with more obstacles and longer maneuvers. The same tractor, trailer, target and limits apply. The benchmark compares the default planner with Hybrid A* without the initial geometric connectors. Both modes retain terminal refinement.
+
+\begin{tabularx}{\linewidth}{@{}p{25mm}Y p{31mm}p{31mm}@{}}
+\toprule
+Course & Geometry & Default & Search-only\\
+\midrule
+Easy & Two gate walls constrain the approach & 22.54 m; 18 nodes & 22.54 m; 18 nodes\\
+Medium & Extra barrier closes the north aisle & 58.97 m; connector & No route found\\
+Hard & Three alternating gates in a 209 m by 64 m lot & No route found & No route found\\
+\bottomrule
+\end{tabularx}
+
+Use a 30,000-node budget for these results. A failed search does not establish infeasibility. The easy and medium paths pass static contact checks at 155 and 413 sampled poses, respectively.
+
+\subsection*{Geometric construction and independent witness}
+The aisle connector constructs two arcs of equal radius \(R\), a diagonal straight, and approach and departure straights. Let \(\phi\) be the arc angle and \(Y\) the lateral shift. The diagonal length and steering magnitude are
+\[
+ d=\frac{|Y|-2R(1-\cos\phi)}{\sin\phi},
+ \qquad |\delta|=\arctan(L_c/R).
+\]
+Reject negative lengths. Refinement adjusts the seed. The parallel connector adds bend and countersteer arcs and fits the departure to the start pose.
+
+The hard-course witness uses radius-12 m arcs and straight segments with three lateral changes. It integrates a forward departure from the bay and reverses the stored samples. This avoids amplification of numerical error during long reverse integration. The witness reaches the fixed start at \((158.3234,15)\unit{m}\). Its length is 202.79 m. All 1,356 samples pass the static MuJoCo contact check. Peak articulation is \(27.93^\circ\). The planner does not receive the witness. The check establishes sampled geometric feasibility, not closed-loop tracking.
+
+\begin{verbatim}
+python -m truck_trailer.course_benchmark --output-dir benchmark-results
+mjpython -m truck_trailer.planning course-easy --search-only --preview
+mjpython -m truck_trailer.planning course-medium --preview
+\end{verbatim}
+The benchmark records time, node budget, success, and path metrics. Use the same maps and budget to compare changes to the planner.
 
 \begingroup\small
 \begin{thebibliography}{9}

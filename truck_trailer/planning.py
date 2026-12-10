@@ -30,6 +30,9 @@ PLANNING_CASES = CHALLENGES | {
     "lot-north": Challenge("lot-north", "parking-lot", InitialState(24, 7.5)),
     "lot-south": Challenge("lot-south", "parking-lot", InitialState(24, -7.5)),
     "lot-parallel": Challenge("lot-parallel", "parking-lot", InitialState(17.9, 12.4, pi / 2, pi / 2)),
+    "course-easy": Challenge("course-easy", "course-easy", InitialState(6, 0.22)),
+    "course-medium": Challenge("course-medium", "course-medium", InitialState(17.9, 12.4, pi / 2, pi / 2)),
+    "course-hard": Challenge("course-hard", "course-hard", InitialState(158.32337649086315, 15.0, 0.0, 0.02351357418295441)),
 }
 
 
@@ -438,7 +441,7 @@ def _parallel_connector(start: Pose, goal: Pose, world: PlanningMap) -> list[Mot
     return incoming if position <= POSITION_TOLERANCE and angle <= HEADING_TOLERANCE else None
 
 
-def plan_path(sim: TruckTrailerSimulator, *, max_nodes: int = 30_000) -> Plan | None:
+def plan_path(sim: TruckTrailerSimulator, *, max_nodes: int = 30_000, search_only: bool = False) -> Plan | None:
     """Plan from the current pose to the scene's static trailer-axle target."""
     target = sim.target_pose
     if target is None:
@@ -456,7 +459,7 @@ def plan_path(sim: TruckTrailerSimulator, *, max_nodes: int = 30_000) -> Plan | 
         return _path(start, [], world, 0)
 
     distance = hypot(start.tractor_x - goal.tractor_x, start.tractor_y - goal.tractor_y)
-    if distance <= 12:
+    if not search_only and distance <= 12:
         segments = max(4, ceil(distance / 1.25))
         seed = [Motion(-max(distance / segments, 0.15), 0.0)] * segments
         connector = _refine(start, seed, goal, world)
@@ -476,7 +479,7 @@ def plan_path(sim: TruckTrailerSimulator, *, max_nodes: int = 30_000) -> Plan | 
             if connector:
                 return _path(start, connector, world, 0)
 
-    if world.bounds:
+    if not search_only and world.bounds:
         connector = _parallel_connector(start, goal, world) or _aisle_connector(start, goal, world)
         if connector:
             return _path(start, connector, world, 0)
@@ -540,12 +543,13 @@ def _preview(sim: TruckTrailerSimulator, plan: Plan) -> None:
     distances = [point.s_m for point in plan.points]
     print("Reference-pose preview. Press Control-C or close the viewer to exit.", flush=True)
     with mujoco.viewer.launch_passive(sim.model, sim.data) as viewer:
-        if sim.scene == "parking-lot":
+        if sim.parking_bounds:
+            left, right, bottom, top = sim.parking_bounds
             with viewer.lock():
-                viewer.cam.lookat[:] = (-0.5, 0, 0)
+                viewer.cam.lookat[:] = ((left + right) / 2, (bottom + top) / 2, 0)
                 viewer.cam.azimuth = 90
                 viewer.cam.elevation = -70
-                viewer.cam.distance = 79
+                viewer.cam.distance = 1.25 * max(right - left, top - bottom)
         start = monotonic()
         previous = -1
         while viewer.is_running():
@@ -567,6 +571,7 @@ def main() -> None:
     parser.add_argument("--output", type=Path, help="Write the path and motion segments to JSON")
     parser.add_argument("--preview", action="store_true", help="Play the reference poses in MuJoCo")
     parser.add_argument("--max-nodes", type=int, default=30_000)
+    parser.add_argument("--search-only", action="store_true", help="Skip the initial geometric connectors and test Hybrid A*")
     args = parser.parse_args()
     if args.max_nodes < 0:
         parser.error("--max-nodes must be nonnegative")
@@ -574,7 +579,7 @@ def main() -> None:
     sim = TruckTrailerSimulator(challenge.scene)
     try:
         sim.reset(challenge.start)
-        plan = plan_path(sim, max_nodes=args.max_nodes)
+        plan = plan_path(sim, max_nodes=args.max_nodes, search_only=args.search_only)
         if plan is None:
             parser.exit(2, f"No path found for {args.case} within the planner's search limits.\n")
         payload = json.dumps(asdict(plan), indent=2)

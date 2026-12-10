@@ -81,6 +81,19 @@ Export a reference path with `python -m truck_trailer.planning offset-left --out
 
 Preview the start parallel to the center barrier on macOS with `mjpython -m truck_trailer.planning lot-parallel --preview`. The other lot starts are `lot-north`, `lot-south`, and `lot-inner`.
 
+## Progressive obstacle courses
+
+Three repeatable courses add a constrained approach, a blocked north aisle, and a long alternating-gate slalom to the container yard. Compare the normal planner with Hybrid A* alone, without the initial geometric connectors.
+
+```sh
+python -m truck_trailer.course_benchmark --output-dir benchmark-results
+mjpython -m truck_trailer.planning course-easy --search-only --preview
+mjpython -m truck_trailer.planning course-medium --preview
+mjpython -m truck_trailer.course_benchmark --case course-hard --max-nodes 0 --mode search-only --preview-witness
+```
+
+The hard-course witness is a separately constructed geometric reference, not a route found by the planner. See [the benchmark details](docs/path_planning.md#progressive-obstacle-courses).
+
 ## Run checks
 
 ```sh
