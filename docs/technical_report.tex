@@ -11,7 +11,7 @@
 \fancyhf{}
 \fancyhead[L]{\small\color{muted} Autonomous Truck--Trailer}
 \fancyhead[R]{\small\color{muted} MuJoCo simulation}
-\fancyfoot[L]{\small\color{muted} Technical report \enspace / \enspace Revision 0.11}
+\fancyfoot[L]{\small\color{muted} Technical report \enspace / \enspace Revision 0.12}
 \fancyfoot[R]{\small\color{muted}\thepage}
 \setlength{\parindent}{0pt}
 \setlength{\parskip}{5pt}
@@ -322,7 +322,7 @@ A point robot can search grid neighbors. Our vehicle cannot move sideways or rot
 
 \begin{tabularx}{\linewidth}{@{}p{37mm}Y@{}}
 \toprule
-Implemented parameter & Value or purpose\\
+Original search parameter & Value or purpose\\
 \midrule
 State key & Tractor position rounded to \(0.55\unit{m}\) bins, tractor yaw to \(6^\circ\), trailer yaw to \(4^\circ\), plus gear\\
 Move & Signed distance \(+1.2\) or \(-1.2\unit{m}\), with seven steering angles at \(10^\circ\) intervals from \(-30^\circ\) to \(30^\circ\)\\
@@ -455,13 +455,13 @@ The benchmark compares the default planner with Hybrid A* without initial connec
 \toprule
 Course & Geometry & Default & Search-only\\
 \midrule
-Easy & Opposite heading; open north turning apron and gate walls & 57.78 m (arc) & No route found\\
-Medium & Extra barrier closes the north aisle & 58.97 m (arc) & No route found\\
-Hard & Three alternating gates in a 209 m by 64 m lot & No route found & No route found\\
+Easy & Opposite heading; open north turning apron and gate walls & 57.78 m (arc) & 60.67 m\\
+Medium & Extra barrier closes the north aisle & 58.97 m (arc) & 59.15 m\\
+Hard & Three alternating gates in a 209 m by 64 m lot & 195.68 m & 195.68 m\\
 \bottomrule
 \end{tabularx}
 
-Use a 30,000-node budget for these results. A failed search does not establish infeasibility. The easy and medium paths pass static contact checks at 388 and 413 sampled poses, respectively.
+Use a 30,000-node budget. The last column disables the predefined geometric connectors and uses the improved search. See Section 15 for its parameters and checks.
 
 \subsection*{Geometric construction and independent witness}
 The aisle connector constructs two arcs of equal radius \(R\), a diagonal straight, and approach and departure straights. Let \(\phi\) be the arc angle and \(Y\) the lateral shift. The diagonal length and steering magnitude are
@@ -477,9 +477,47 @@ The hard-course witness uses radius-12 m arcs and straight segments with three l
 
 \begin{verbatim}
 python -m truck_trailer.course_benchmark --output-dir benchmark-results
-mjpython -m truck_trailer.planning course-easy --preview
+mjpython -m truck_trailer.planning course-easy --search-only --preview
 \end{verbatim}
 The benchmark records time, node budget, success, and path metrics.
+
+\newpage
+\section{Improved Hybrid A* search}
+For small articulation and zero steering, forward motion attenuates articulation error. Reverse motion amplifies it. The improved search starts at the aligned dock and expands forward primitives to the actual start pose. It reverses the validated samples and the signed lengths of the motions. The steering reference retains its sign. It does not reintegrate the whole reverse path. The planner does not use a predefined parking connector in search-only mode.
+
+Let \(H_{\rm map}\) denote the previous obstacle-aware guidance function. The departure search uses
+\[
+ H=H_{\rm map}+1.5|\beta|+4 I_{d<20}|\theta_c-\theta_c^*|_{\rm wrap},
+ \qquad f=g+6H .
+\]
+Here \(d\) is tractor distance to the start. Use radians for the angles. The search expands forward edges and preserves the collision margin and sample spacing.
+
+\begin{tabularx}{\linewidth}{@{}Y r r@{}}
+\toprule
+Parameter & Original & Departure search\\
+\midrule
+Motion length & 1.2 m & 4.8 m\\
+Steering samples (10 degree steps) & 7 per gear & 7 total\\
+Position bins & 0.55 m & 0.55 m\\
+Tractor and trailer yaw bins & 6 and 4 degrees & 6 and 4 degrees\\
+Heuristic weight in enclosed map & 4 & 6\\
+Collision sample spacing & 0.15 m & 0.15 m\\
+\bottomrule
+\end{tabularx}
+
+Motion length, state-bin widths, and steering samples are independent parameters. The terminal optimizer adjusts up to nine searched motions to match the start. It bounds lengths and steering, and rechecks all samples. No maneuver template supplies these motions.
+
+\begin{tabularx}{\linewidth}{@{}Y r r r r@{}}
+\toprule
+Course & Length (m) & Nodes & Samples & Peak (deg)\\
+\midrule
+Easy & 60.67 & 176 & 410 & 57.81\\
+Medium & 59.15 & 39 & 401 & 54.73\\
+Hard & 195.68 & 216 & 1311 & 47.73\\
+\bottomrule
+\end{tabularx}
+
+The original direct search found no route in 30,000 nodes for each case, even after increasing only its primitive length to 4.8 m. The improved search solved all three. All samples passed static contact and local kinematic checks. Start errors are within \(10^{-6}\unit{m}\) and \(10^{-6}\unit{rad}\). Forward-only departure search cannot solve every maneuver; auto mode can use direct search. Dynamic tracking and global optimality are unverified.
 
 \begingroup\small
 \begin{thebibliography}{9}

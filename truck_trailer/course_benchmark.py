@@ -7,7 +7,8 @@ from math import atan, copysign, cos, degrees, hypot, pi, sin
 from pathlib import Path
 from time import perf_counter
 
-from .planning import Motion, PLANNING_CASES, Plan, PlanningMap, Pose, _path, plan_path, wrap
+from .planning import (Motion, PLANNING_CASES, Plan, PlanningMap, Pose, _path,
+                       add_search_arguments, config_from_args, plan_path, wrap)
 from .simulation import COURSE_NAMES, InitialState, TruckTrailerSimulator
 
 
@@ -71,9 +72,14 @@ def main() -> None:
     parser.add_argument("--output-dir", type=Path, help="Save report and successful paths as JSON")
     parser.add_argument("--case", choices=COURSE_NAMES, action="append", help="Repeat to select courses")
     parser.add_argument("--preview-witness", action="store_true", help="Preview the hard-course geometric witness")
+    add_search_arguments(parser)
     args = parser.parse_args()
     if args.max_nodes < 0:
         parser.error("--max-nodes must be nonnegative")
+    try:
+        config = config_from_args(args)
+    except ValueError as exc:
+        parser.error(str(exc))
     if args.output_dir:
         args.output_dir.mkdir(parents=True, exist_ok=True)
 
@@ -89,9 +95,15 @@ def main() -> None:
             for mode in (("auto", "search-only") if args.mode == "both" else (args.mode,)):
                 sim.reset(case.start)
                 start = perf_counter()
-                plan = plan_path(sim, max_nodes=args.max_nodes, search_only=mode == "search-only")
-                row = {"case": name, "mode": mode, "seconds": perf_counter() - start,
-                       "node_budget": args.max_nodes, "status": "found" if plan else "not_found"}
+                plan = plan_path(sim, max_nodes=args.max_nodes, search_only=mode == "search-only",
+                                 search_strategy=args.search_strategy, search_config=config,
+                                 legacy_motion_length=args.legacy_motion_length)
+                row = {"case": name, "mode": mode, "search_strategy": args.search_strategy,
+                       "seconds": perf_counter() - start,
+                       "node_budget": args.max_nodes, "legacy_motion_length_m": args.legacy_motion_length,
+                       "status": "found" if plan else "not_found"}
+                if args.search_strategy != "legacy":
+                    row["departure_config"] = asdict(config)
                 if plan:
                     row.update(expanded_nodes=plan.expanded_nodes, **validate_samples(sim, plan))
                     save(f"{name}-{mode}", plan)

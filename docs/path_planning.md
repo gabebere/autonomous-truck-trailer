@@ -58,30 +58,58 @@ Every returned sample passed the static MuJoCo contact check. These results meas
 
 ## Progressive obstacle courses
 
-The benchmark compares the normal connector-plus-search planner with Hybrid A* without initial connectors. Terminal least-squares refinement remains available in both modes.
+The benchmark compares the normal connector-plus-search planner, improved goal-to-start Hybrid A*, and the original direct Hybrid A*. Terminal least-squares refinement of searched motions remains available in search-only mode.
 
-| Case | Map and start | Normal planner | Search-only |
+| Case | Map and start | Original planner (before improvement) | Improved search-only |
 | --- | --- | --- | --- |
-| course-easy | 63 × 42 m; open north apron, two gate walls; tractor starts at (−10.5, 15.1) m with both headings 180° | 57.78 m, turnaround connector | No route within 30,000-node budget |
-| course-medium | 63 × 36 m; blocked north aisle, rig starts parallel to the center wall | 58.97 m, connector | No route within 30,000-node budget |
-| course-hard | 209 × 64 m; three alternating walls with north, south, north openings from the bay | No route within budget | No route within budget |
+| course-easy | 63 × 42 m; open north apron, two gate walls; tractor starts at (−10.5, 15.1) m with both headings 180° | 57.78 m, turnaround connector | 60.67 m, 176 nodes |
+| course-medium | 63 × 36 m; blocked north aisle, rig starts parallel to the center wall | 58.97 m, connector | 59.15 m, 39 nodes |
+| course-hard | 209 × 64 m; three alternating walls with north, south, north openings from the bay | No route within budget | 195.68 m, 216 nodes |
 
-The easy case uses the original docking bay and its gate walls. The north container row is removed and the north perimeter moves from y = 18 m to y = 24 m to provide turning clearance. The rig starts facing the opposite direction to the desired dock heading. A turnaround connector fits a forward departure from the aligned target: a straight, an arc through more than 180°, and a countersteering arc that aligns the trailer at the opposite heading. Reversing the segment order and signed lengths returns a 57.78 m approach. All 388 sampled poses passed static MuJoCo contact checks. Peak articulation is 54.35°. Hybrid A* alone did not return a route within the 30,000-node budget. The old aligned start remains available as `course-easy-aligned` on the revised map to exercise search.
+The easy case uses the original docking bay and its gate walls. The north container row is removed and the north perimeter moves from y = 18 m to y = 24 m to provide turning clearance. The rig starts facing the opposite direction to the desired dock heading. A turnaround connector fits a forward departure from the aligned target: a straight, an arc through more than 180°, and a countersteering arc that aligns the trailer at the opposite heading. Reversing the segment order and signed lengths returns a 57.78 m approach. All 388 sampled poses passed static MuJoCo contact checks. Peak articulation is 54.35°. The original direct Hybrid A* did not return a route within the 30,000-node budget; the improved departure search does. The old aligned start remains available as `course-easy-aligned` on the revised map to exercise search.
 
 The hard case has a separate geometric witness. It starts with the tractor rear axle at (158.3234, 15) m, tractor heading 0°, and trailer heading approximately 1.347°. The witness integrates a forward departure with radius-12 m arcs and straight segments, then reverses the sampled poses. The 202.79 m route passes all 1,356 static contact checks and reaches the target. Its peak articulation is 27.93°. The search does not receive this witness. It demonstrates geometric feasibility, not dynamic tracking. Reversing the stored samples avoids accumulated error during long, unstable reverse integration.
 
 ```sh
-python -m truck_trailer.course_benchmark --output-dir benchmark-results
-python -m truck_trailer.course_benchmark --mode search-only --max-nodes 5000
-mjpython -m truck_trailer.planning course-easy --preview
+python -m truck_trailer.course_benchmark --mode search-only --search-strategy departure --output-dir benchmark-results
+python -m truck_trailer.course_benchmark --mode search-only --search-strategy legacy
+mjpython -m truck_trailer.planning course-easy --search-only --preview
 mjpython -m truck_trailer.planning course-easy-aligned --search-only --preview
-mjpython -m truck_trailer.planning course-medium --preview
+mjpython -m truck_trailer.planning course-medium --search-only --preview
+mjpython -m truck_trailer.planning course-hard --search-only --preview
 mjpython -m truck_trailer.course_benchmark --case course-hard --mode search-only --max-nodes 0 --preview-witness
 ```
 
 The benchmark prints one JSON record per case and mode. It records wall-clock planning time, the configured node budget, nodes expanded when a route is found, path length, terminal errors, peak articulation, and the result of a static MuJoCo contact check. With an output directory it also saves the results and reference points. A no-route result does not establish that a map is infeasible. Increase the budget or change the planner and rerun the same cases to compare results.
 
 The maps are editable MJCF files in `models/scenes/course-*.xml`. All use the same vehicle assets, target and command limits. Preserve the benchmark cases when adding new variants.
+
+## Improved goal-to-start Hybrid A*
+
+For an on-axle trailer, articulation evolves as `dβ/dt = v(tan(δ)/Lc − sin(β)/Lt)`. Near alignment with zero steering, the error decays in forward travel and grows in reverse. The improved search begins at the aligned docking pose and explores forward-driving motion primitives until it reaches the measured starting configuration. It then reverses the validated path samples and the signed movement lengths, preserving steering angle. This avoids reintegrating an unstable long reverse trajectory. For the three benchmark paths, the first stored pose matches the actual start within 1 micrometer in position and 1 microradian in heading.
+
+The weighted priority uses the existing obstacle-aware distance fields, plus a penalty of 1.5 times absolute articulation and, within 20 m of the target, 4 times tractor heading error (radians). The search uses forward-only edges, seven steering angles and longer primitives. It retains the existing 0.15 m collision sampling spacing and 0.06 m footprint margin. It refines up to nine searched terminal motions with bounded least squares, using the same forward integration as the search, and rechecks the entire path. The method does not use a predefined lane-change, turnaround or parallel connector. It is not globally optimal or complete. For some problems a path may require a forward/reverse gear change; auto search can fall back to the legacy direct search using the remaining node budget.
+
+| Parameter | Original | Improved |
+| --- | ---: | ---: |
+| Motion length | 1.2 m | 4.8 m |
+| Steering samples | 7 (10° spacing) | 7 (10° spacing) |
+| Position bins | 0.55 m | 0.55 m |
+| Tractor / trailer heading bins | 6° / 4° | 6° / 4° |
+| Heuristic weight in enclosed map | 4 | 6 |
+| Search direction | Start to dock, both gears | Dock to start, forward only |
+
+All three maps and initial configurations were held fixed. With 30,000 nodes allowed, the original search failed on all three courses. The improved search returned routes in 176, 39, and 216 expanded nodes respectively. It passed static MuJoCo contact checks at 410, 401, and 1,311 poses. Peak articulation was 57.81°, 54.73°, and 47.73°. The hard route is shorter than the independent witness, but has greater peak articulation. Geometric feasibility does not establish closed-loop tracking.
+
+Tune the departure search with these command-line options (angles are in degrees):
+
+```sh
+python -m truck_trailer.course_benchmark --mode search-only --search-strategy departure \
+  --motion-length 3.6 --steering-steps 6 --xy-resolution 0.4 \
+  --tractor-yaw-resolution 5 --trailer-yaw-resolution 3 --heuristic-weight 6
+```
+
+`steering-steps` counts samples on each side of zero, so 6 means thirteen angles. Changes to the steering samples and state bins affect different parts of the algorithm. The motion length controls the distance between search nodes, not collision sampling. The `legacy` strategy keeps original parameters for reproducible comparison. Increasing only the original primitive length to 4.8 m still returned no route in all three cases at 30,000 nodes. Reproduce this ablation with `--search-strategy legacy --legacy-motion-length 4.8 --mode search-only` on the benchmark. The `departure` strategy uses only the new search. `auto` uses departure search on bounded maps and retains a direct-search fallback. Without `--search-only`, the original geometric connectors can still be tried before search.
 
 ## Controller interface
 

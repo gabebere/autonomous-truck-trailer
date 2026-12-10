@@ -83,17 +83,17 @@ Preview the start parallel to the center barrier on macOS with `mjpython -m truc
 
 ## Progressive obstacle courses
 
-Three repeatable courses add a 180-degree turnaround, a blocked north aisle, and a long alternating-gate slalom to the container yard. Compare the normal planner with Hybrid A* alone, without the initial geometric connectors.
+Three repeatable courses add a 180-degree turnaround, a blocked north aisle, and a long alternating-gate slalom to the container yard. The improved goal-to-start Hybrid A* now solves all three courses without predefined geometric connectors. Compare it with the original start-to-goal search.
 
 ```sh
-python -m truck_trailer.course_benchmark --output-dir benchmark-results
-mjpython -m truck_trailer.planning course-easy --preview
+python -m truck_trailer.course_benchmark --mode search-only --search-strategy departure --output-dir benchmark-results
+mjpython -m truck_trailer.planning course-easy --search-only --preview
 mjpython -m truck_trailer.planning course-easy-aligned --search-only --preview
-mjpython -m truck_trailer.planning course-medium --preview
-mjpython -m truck_trailer.course_benchmark --case course-hard --max-nodes 0 --mode search-only --preview-witness
+mjpython -m truck_trailer.planning course-medium --search-only --preview
+mjpython -m truck_trailer.planning course-hard --search-only --preview
 ```
 
-The hard-course witness is a separately constructed geometric reference, not a route found by the planner. See [the benchmark details](docs/path_planning.md#progressive-obstacle-courses).
+The separately constructed hard-course witness remains available for comparison. The improved search never receives that reference. See [the benchmark details](docs/path_planning.md#progressive-obstacle-courses).
 
 ## Run checks
 

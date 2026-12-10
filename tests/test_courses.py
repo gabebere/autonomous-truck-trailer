@@ -1,9 +1,11 @@
 import unittest
-from math import pi
+from math import hypot, pi, tan
+from unittest.mock import patch
 
 from truck_trailer.course_benchmark import hard_course_witness, validate_samples
-from truck_trailer.planning import PLANNING_CASES, plan_path
-from truck_trailer.simulation import TruckTrailerSimulator
+from truck_trailer.planning import (PLANNING_CASES, SAMPLE_SPACING, PlanningMap, Pose,
+                                   _advance, plan_path, wrap)
+from truck_trailer.simulation import COURSE_NAMES, TruckTrailerSimulator
 
 
 class CourseTests(unittest.TestCase):
@@ -47,6 +49,50 @@ class CourseTests(unittest.TestCase):
         result = validate_samples(sim, plan)
         self.assertLess(result["terminal_position_error_m"], 0.05)
         self.assertLess(result["terminal_heading_error_deg"], 3)
+
+    def test_connector_free_departure_search_solves_all_three_courses(self):
+        # Any accidental use of a canned connector must fail the regression.
+        with (patch("truck_trailer.planning._turnaround_connector", side_effect=AssertionError),
+              patch("truck_trailer.planning._parallel_connector", side_effect=AssertionError),
+              patch("truck_trailer.planning._aisle_connector", side_effect=AssertionError),
+              patch("truck_trailer.planning._refine", side_effect=AssertionError)):
+            for name in COURSE_NAMES:
+                with self.subTest(case=name):
+                    case = PLANNING_CASES[name]
+                    sim = TruckTrailerSimulator(case.scene)
+                    self.addCleanup(sim.close)
+                    obs = sim.reset(case.start)
+                    world = PlanningMap(sim)
+                    plan = plan_path(sim, max_nodes=1000, search_only=True,
+                                     search_strategy="departure")
+                    self.assertIsNotNone(plan)
+                    self.assertGreater(plan.expanded_nodes, 0)
+                    self.assertLessEqual(plan.expanded_nodes, 1000)
+                    first, last = plan.points[0], plan.points[-1]
+                    self.assertLess(hypot(first.tractor_x - obs.tractor_x,
+                                          first.tractor_y - obs.tractor_y), 1e-6)
+                    self.assertLess(abs(wrap(first.tractor_heading - obs.tractor_heading)), 1e-6)
+                    self.assertLess(abs(wrap(first.trailer_heading - obs.trailer_heading)), 1e-6)
+                    self.assertEqual(first.direction, 0)
+                    self.assertEqual(last.direction, -1)
+                    # Check every signed reverse interval locally. This avoids
+                    # accumulating errors along a long unstable reverse path.
+                    for a, b in zip(plan.points, plan.points[1:]):
+                        distance = b.s_m - a.s_m
+                        self.assertGreater(distance, 0)
+                        self.assertLessEqual(distance, SAMPLE_SPACING + 1e-9)
+                        self.assertEqual(b.direction, -1)
+                        pose = _advance(Pose(a.tractor_x, a.tractor_y, a.tractor_heading,
+                                             a.trailer_heading), -distance,
+                                        tan(b.steering_rad) / world.wheelbase, world.hitch_length)
+                        self.assertLess(hypot(pose.tractor_x - b.tractor_x,
+                                              pose.tractor_y - b.tractor_y), 1e-8)
+                        self.assertLess(abs(wrap(pose.tractor_heading - b.tractor_heading)), 1e-8)
+                        self.assertLess(abs(wrap(pose.trailer_heading - b.trailer_heading)), 1e-8)
+                    result = validate_samples(sim, plan)
+                    self.assertLess(result["terminal_position_error_m"], 0.05)
+                    self.assertLess(result["terminal_heading_error_deg"], 3)
+                    self.assertLessEqual(result["peak_articulation_deg"], 60)
 
     def test_hard_course_has_independent_geometric_witness(self):
         case = PLANNING_CASES["course-hard"]
