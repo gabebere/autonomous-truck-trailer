@@ -11,7 +11,7 @@
 \fancyhf{}
 \fancyhead[L]{\small\color{muted} Autonomous Truck--Trailer}
 \fancyhead[R]{\small\color{muted} MuJoCo simulation}
-\fancyfoot[L]{\small\color{muted} Technical report \enspace / \enspace Revision 0.8}
+\fancyfoot[L]{\small\color{muted} Technical report \enspace / \enspace Revision 0.9}
 \fancyfoot[R]{\small\color{muted}\thepage}
 \setlength{\parindent}{0pt}
 \setlength{\parskip}{5pt}
@@ -23,7 +23,7 @@
 pdfsubject={Implemented simulator, assets, controls and checks}}
 
 \begin{document}
-{\color{accent}\sffamily\bfseries TECHNICAL REPORT \enspace / \enspace 9 DECEMBER 2026}\par
+{\color{accent}\sffamily\bfseries TECHNICAL REPORT \enspace / \enspace 10 DECEMBER 2026}\par
 \vspace{2mm}
 {\color{ink}\sffamily\bfseries\fontsize{29}{33}\selectfont Autonomous Truck--Trailer\par}
 {\color{muted}\sffamily\Large MuJoCo simulation and controls\par}
@@ -82,7 +82,7 @@ The model uses level ground, a fixed payload, explicit inertias, and rigid wheel
 Use a right-handed world frame with \(z\) up. Each vehicle frame has \(x\) forward and \(y\) left. Measure heading from world \(+x\), positive counterclockwise. Report each axle position as its world \(x,y\) coordinates. Define articulation as tractor heading minus trailer heading. The joint measures trailer-relative yaw, so the API reverses the joint sign.
 
 \section{Installation and operation}
-Use Python 3.13. Run these commands from the repository root. The requirements file pins MuJoCo 3.3.7, NumPy 2.2.6, and OpenCV 4.12.0.88.
+Use Python 3.13. Run these commands from the repository root. The requirements file pins MuJoCo 3.3.7, NumPy 2.2.6, OpenCV 4.12.0.88, and SciPy 1.16.3.
 
 \begin{verbatim}
 python3.13 -m venv .venv
@@ -210,5 +210,251 @@ Four perimeter walls enclose a \(63\unit{m}\) by \(36\unit{m}\) site. A center b
 \begin{verbatim}
 mjpython -m truck_trailer.planning lot-parallel --preview
 \end{verbatim}
+
+
+\newpage
+\section{System architecture}
+The mission is to place the trailer axle at a target position and heading. Bay 07 has target \(g=(-24.5,0,0)\) in meters and radians. The tractor provides steering and propulsion. The trailer has no controlled joint.
+
+\begin{center}
+\begin{tikzpicture}[>=latex,font=\small]
+\tikzset{box/.style={draw=ink,thick,rounded corners=2pt,align=center,minimum width=3.4cm,minimum height=1.15cm},flow/.style={->,thick,draw=ink}}
+\node[box,fill=accent!12] (map) at (0,0) {Map, initial pose\\and bay target};
+\node[box,fill=accent!12] (plan) at (4.4,0) {Geometric\\planner};
+\node[box,dashed,fill=orange!12] (follow) at (8.8,0) {Path follower\\pending integration};
+\node[box,fill=accent!12] (plant) at (8.8,-2.5) {MuJoCo plant\\and actuator loops};
+\node[box,fill=accent!12] (obs) at (4.4,-2.5) {Observation\\and sensors};
+\draw[flow] (map)--(plan);
+\draw[flow] (plan)--node[above]{Route}(follow);
+\draw[flow] (follow)--node[right]{$(v,\delta)_{\rm cmd}$}(plant);
+\draw[flow] (plant)--node[above]{State}(obs);
+\draw[->,thick,dashed,draw=orange!80!black] (obs.north)--++(0,.35)-|(follow.south);
+\node[anchor=west,align=left,text=muted] at (-1.7,-2.5) {Solid: implemented\\Dashed: pending};
+\end{tikzpicture}
+\end{center}
+
+\begin{tabularx}{\linewidth}{@{}p{35mm}YY@{}}
+\toprule
+Layer & Input and output & Repository status\\
+\midrule
+Scene and plant & Commands, rigid-body parameters; motion and contacts & MuJoCo XML and \code{simulation.py}\\
+Planner & Start, target, geometry, map; reference poses and steering arcs & \code{planning.py}; nine predefined routes returned\\
+Path follower & Reference and observation; signed speed and steering targets & Interface defined; collaborator's tracking law awaits integration\\
+Actuator control & Speed and steering targets; motor torques and front joint targets & Adapter and servos implemented\\
+Evaluator & Actual motion; goal error, contact, articulation, and clearance & \code{challenges.py}; controller callback interface\\
+\bottomrule
+\end{tabularx}
+
+A route describes configurations in space. A trajectory adds timing and speed. Tracking is the process of adjusting commands to make the actual system follow a reference. The current planner supplies a route and nominal steering per segment. The path follower must supply time-dependent execution.
+
+The planner operates independently of the tracking controller and MuJoCo time integration. It reads the known static map and ground-truth starting pose from the simulator. It uses a kinematic model of the vehicle. Both planner and tracker must agree on the geometry, state definitions, command bounds, and reference point. Thus the computation is separate, with a shared model and interface.
+
+\newpage
+\section{Kinematic model used in planning}
+Let \(L_c=3.6\unit{m}\) be the tractor wheelbase and \(L_t=8.0\unit{m}\) the hitch-to-trailer-axle distance. The hitch coincides with the tractor rear axle horizontally. Assume low speed, rigid bodies and no lateral wheel slip. Define \(q=(x_c,y_c,\theta_c,\theta_t)\), where \(p_c=(x_c,y_c)\) is the tractor rear axle and \(\theta_c,\theta_t\) point forward along their respective bodies. The articulation angle is \(\beta=\operatorname{wrap}(\theta_c-\theta_t)\).
+
+\begin{center}
+\begin{tikzpicture}[scale=.86,>=latex,font=\small]
+\draw[fill=accent!12,draw=accent,thick,rotate around={28:(0,0)}] (-5.2,-.57) rectangle (0,.57);
+\draw[fill=ink!10,draw=ink,thick] (-.34,-.56) rectangle (2.8,.56);
+\draw[thick] (0,-.8)--(0,.8) (2.3,-.8)--(2.3,.8);
+\draw[thick,rotate around={28:(0,0)}] (-3.5,-.8)--(-3.5,.8);
+\draw[accent,->,thick] ({-3.5*cos(28)},{-3.5*sin(28)}) -- ++(28:1.45);
+\draw[ink,->,thick] (0,0)--(3.65,0) node[right] {$\theta_c=0$};
+\fill[ink] (0,0) circle (2pt) node[below right] {$p_c$};
+\fill[accent] ({-3.5*cos(28)},{-3.5*sin(28)}) circle (2pt) node[below] {$p_t$};
+\node[above] at (-2.08,-.7) {$\theta_t$};
+\draw[muted,<->] (0,-1.05)--(2.3,-1.05) node[midway,below] {$L_c$};
+\draw[muted,<->,rotate around={28:(0,0)}] (-3.5,1.0)--(0,1.0) node[midway,above] {$L_t$};
+\draw[->,accent] (.8,0) arc (0:28:.8);
+\node[above right] at (.62,.31) {$-\beta$};
+\end{tikzpicture}
+
+{\small Schematic geometry. The tractor and trailer have distinct headings.}
+\end{center}
+
+Use signed tractor speed \(v\) and equivalent front steering angle \(\delta\) as inputs. The ideal equations are
+\begin{align}
+p_t &= p_c-L_t(\cos\theta_t,\sin\theta_t),\\
+\dot x_c &= v\cos\theta_c,\qquad
+\dot y_c = v\sin\theta_c,\\
+\dot\theta_c &= \frac{v}{L_c}\tan\delta,\qquad
+\dot\theta_t = \frac{v}{L_t}\sin\beta.
+\end{align}
+The tractor curvature is \(\kappa=\tan\delta/L_c\). The trailer equation follows from the no-slip condition. Differentiate the hitch-to-axle relation and require zero velocity perpendicular to the trailer heading. This gives \(v\sin\beta-L_t\dot\theta_t=0\).
+
+When the steering angle is zero,
+\[
+\dot\beta=-\frac{v}{L_t}\sin\beta
+\simeq-\frac{v}{L_t}\beta
+\]
+for small articulation. Forward motion makes a small articulation decay. Reverse motion makes it grow. At \(v=-0.75\unit{m/s}\), the linearized growth has a time constant of \(L_t/|v|\simeq10.7\unit{s}\). This explains why reverse travel needs feedback.
+
+The implemented planner integrates signed distance \(ds=v\,dt\). The tractor follows a constant-curvature arc, and the trailer heading uses an implicit midpoint update approximated by five fixed-point iterations. A motion segment is sampled at intervals of at most \(0.15\unit{m}\). A reverse motion has negative signed distance. The exported cumulative path distance is unsigned and always increases.
+
+\newpage
+\section{A* and the articulated search}
+A search graph consists of nodes and edges. A node represents a state. An edge represents a permitted move with a cost. A* uses a priority queue and expands the node with the lowest value of
+\[
+                           f(n)=g(n)+h(n).
+\]
+The term \(g\) is the cost accumulated from the start. The term \(h\) estimates the remaining cost to the goal. The search generates neighboring states, rejects invalid moves, stores cheaper arrivals and records parents. The parent chain reconstructs a route. With \(h=0\), this procedure reduces to Dijkstra's algorithm. Classical A* finds a minimum-cost graph path under the applicable heuristic and search conditions \cite{hart}.
+
+\begin{center}
+\begin{tikzpicture}[>=latex,font=\small]
+\node[draw=ink,fill=accent!12,circle] (s) at (0,0) {$S$};
+\node[draw=ink,circle] (a) at (3,1) {$A$};
+\node[draw=accent,thick,fill=accent!12,circle] (b) at (3,-1) {$B$};
+\node[draw=ink,circle,fill=accent!12] (g) at (6,0) {$G$};
+\draw[->,ink] (s)--node[above left]{2}(a);
+\draw[->,ink] (a)--node[above right]{5}(g);
+\draw[->,accent,very thick] (s)--node[below left]{3}(b);
+\draw[->,accent,very thick] (b)--node[below right]{1}(g);
+\node[above] at (3,1.35) {$g=2,\ h=4,\ f=6$};
+\node[below] at (3,-1.35) {$g=3,\ h=1,\ f=4$};
+\node[below] at (6,-.5) {$h=0$};
+\end{tikzpicture}
+
+{\small Illustrative graph. A* gives B priority and finds the route with cost 4.}
+\end{center}
+
+A point robot can search grid neighbors. Our vehicle cannot move sideways or rotate in place. Hybrid A* retains the continuous configuration but uses discrete keys to identify similar visited states. It searches using feasible steering arcs \cite{dolgov}.
+
+\begin{tabularx}{\linewidth}{@{}p{37mm}Y@{}}
+\toprule
+Implemented parameter & Value or purpose\\
+\midrule
+State key & Tractor position rounded to \(0.55\unit{m}\) bins, tractor yaw to \(6^\circ\), trailer yaw to \(4^\circ\), plus gear\\
+Move & Signed distance \(+1.2\) or \(-1.2\unit{m}\), with seven steering angles at \(10^\circ\) intervals from \(-30^\circ\) to \(30^\circ\)\\
+Edge cost & \(1.2+0.12|\delta|+0.8 I_{\rm change}\). Use radians for \(\delta\); \(I_{\rm change}=1\) for a direction change.\\
+Priority & \(g+2.8h\) in the basic yard or \(g+4h\) in the enclosed lot\\
+Termination & Try terminal refinement near the goal; return failure at queue exhaustion or the default 30,000-node budget\\
+\bottomrule
+\end{tabularx}
+
+The basic heuristic adds tractor distance, lateral displacement and body-heading penalties. The enclosed-lot heuristic uses Dijkstra distance fields on a \(0.75\unit{m}\) grid. It expands obstacles by \(1.2\unit{m}\) for guidance and computes distance from both nominal axle goals. This helps guide the articulated search around walls. Full footprint checks remain necessary.
+
+The implemented weights, heuristics, state bins and early connector acceptance favor practical search time. This implementation has no guarantee of a globally shortest path or of finding every feasible path.
+
+\newpage
+\section{Collision checks and route construction}
+The planner reads obstacle and vehicle collision geometry from MuJoCo. It uses the trailer bed rectangle and four tractor regions: frame, cab, rear wheels and a front-wheel steering envelope. It expands each vehicle rectangle by \(0.06\unit{m}\) in both local axes.
+
+The planner rotates and translates these rectangles to a candidate pose. It checks the obstacle rectangles using the separating-axis test. Rectangles are disjoint when their projections separate along at least one tested axis. Reject a motion when a sampled pose intersects an obstacle, exceeds \(60^\circ\) articulation, or puts the tractor outside the enclosed lot. A sampled pass establishes clearance at those poses. Continuous collision freedom and dynamic execution require additional validation.
+
+A target trailer pose \(g=(x_t^*,y_t^*,\theta_t^*)\) defines the nominal aligned tractor goal:
+\[
+q^*=(x_t^*+L_t\cos\theta_t^*,\
+y_t^*+L_t\sin\theta_t^*,\theta_t^*,\theta_t^*).
+\]
+For bay 07 this is \((-16.5,0,0,0)\). The current planner uses these steps.
+\begin{enumerate}
+\item Read start, target and map. Reject an obstructed padded start or nominal goal.
+\item For nearby goals, try direct reverse and pull-forward-and-reverse sequences.
+\item In the enclosed lot, try aisle connectors. For the parallel start, fit a forward departure through the south aisle to the initial configuration. Reverse the segment order and sign of each distance.
+\item If connectors fail, expand weighted Hybrid A*. Use bounded least-squares refinement on a near-goal suffix. Recheck the samples and terminal error before accepting.
+\end{enumerate}
+
+Local refinement varies lengths and steering to reduce terminal position and yaw errors, with a small penalty for changing seed values. The parallel connector uses a root solver to match the exact starting configuration from the departure direction. These numerical solves optimize geometry. They do not compute feedback from the physical vehicle.
+
+\begin{tabularx}{\linewidth}{@{}Y r r Y@{}}
+\toprule
+Example & Length (m) & Search nodes & Method that returned the route\\
+\midrule
+Straight & 7.50 & 0 & Direct reverse\\
+Offset left & 16.41 & 0 & Pull-forward and reverse\\
+Lot inner & 22.50 & 18 & Hybrid A* and terminal refinement\\
+Lot north & 42.93 & 0 & Aisle connector\\
+Lot parallel & 58.97 & 0 & Fitted departure reversed\\
+Blocked & --- & --- & Padded nominal goal obstructed\\
+\bottomrule
+\end{tabularx}
+
+Zero search nodes means a connector supplied the route. The \(58.97\unit{m}\) preview uses the fitted connector. Hybrid A* remains available as a fallback.
+
+The exported \code{Plan} contains motions with signed lengths and steering angles, and points with cumulative distance, both axle coordinates, both headings, direction and steering reference. The first point has direction zero. Each later point's direction and steering describe the interval that ends there.
+
+\newpage
+\section{The physical plant and feedback control}
+The kinematic planner predicts motion from geometry. The MuJoCo model computes the effect of mass, inertia, actuator forces and contact. Its general equation is \cite{mujoco}
+\[
+M(q_{\rm mj})\dot\nu+c(q_{\rm mj},\nu)
+=\tau+J(q_{\rm mj})^\mathsf{T}f .
+\]
+Here \(q_{\rm mj}\) is the generalized position, \(\nu\) the generalized velocity, \(M\) the mass matrix, \(c\) the bias forces, \(\tau\) the applied and passive forces, and \(J^\mathsf{T}f\) the constraint and contact contribution. MuJoCo integrates at \(2\unit{ms}\) intervals. The planner's four planar configuration variables have no mass or torque state.
+
+The implemented actuator adapter accepts signed speed and steering targets. It bounds the speed to \([-1,3]\unit{m/s}\), bounds steering to \(\pm30^\circ\) and slews the equivalent steering target at \(45^\circ/\unit{s}\). For a wheel with signed lateral offset \(y_i\), the adapter calculates
+\[
+\delta_i=\arctan\frac{L_c\kappa_{\rm cmd}}{1-y_i\kappa_{\rm cmd}},
+\qquad
+\omega_{i,\rm target}
+=\frac{v_{\rm cmd}(1-y_i\kappa_{\rm measured})}{r_w}.
+\]
+The first equation gives the Ackermann front-wheel angles. The second gives the rear-wheel speed targets, using \(r_w=0.5\unit{m}\). The rear motor feedback is proportional:
+\[
+T_i=\operatorname{clip}\bigl[
+8500(\omega_{i,\rm target}-\omega_i),-12000,12000\bigr]\unit{N\,m}.
+\]
+The front servos use MuJoCo position actuators with XML gains \(k_p=60000\) and \(k_v=1600\) and configured force limits. The adapter updates every \(10\unit{ms}\). The public step accepts a command for \(50\unit{ms}\). These low-level feedback loops are implemented.
+
+\subsection*{Path follower to be integrated}
+The collaborator's controller will read the reference and the current observation. It must select path progress and correct tracking errors. For example, define trailer cross-track error, heading error and articulation error as
+\[
+\begin{aligned}
+e_y&=(-\sin\theta_t^r,\cos\theta_t^r)^\mathsf{T}(p_t-p_t^r),\\
+e_\theta&=\operatorname{wrap}(\theta_t-\theta_t^r),\\
+e_\beta&=\operatorname{wrap}(\beta-\beta^r).
+\end{aligned}
+\]
+The superscript \(r\) indicates a reference. A local linear controller could use \(u=u^r-Ke\). Its gain matrix depends on the model and direction of travel. A predictive controller could minimize tracking error over a horizon with bounds on steering, speed and articulation. These examples explain possible feedback laws. The collaborator's specific law and gains are pending integration.
+
+The reference steering can serve as feedforward. The follower uses feedback to correct the actual motion, select speed, stop at gear changes, and achieve the target hold. Disturbances, steering lag, acceleration, and tire slip affect the physical plant. A comparable articulated planning and path-following architecture is described in \cite{ljungqvist}.
+
+\newpage
+\section{Controller interface and validation}
+The following interface example expects the collaborator to provide an implementation of the tracker. The tracker must return a \code{ControlCommand} for each observation.
+\begin{verbatim}
+from truck_trailer.planning import PLANNING_CASES, plan_path
+from truck_trailer.simulation import TruckTrailerSimulator
+from truck_trailer.challenges import run_challenge
+case = PLANNING_CASES["lot-parallel"]
+sim = TruckTrailerSimulator(case.scene)
+try:
+    sim.reset(case.start)
+    route = plan_path(sim)
+finally:
+    sim.close()
+# Initialize tracker with route before calling the runner.
+def controller(observation, target_pose):
+    return tracker(observation)
+# Once the tracker exists:
+# result = run_challenge(case, controller, timeout_s=90.0)
+\end{verbatim}
+
+The default challenge timeout is \(35\unit{s}\). The \(58.97\unit{m}\) parallel route consists of reverse motion. At the reverse limit of \(1\unit{m/s}\), it needs at least approximately \(59\unit{s}\) of motion. Acceleration, stopping and slower turns require more time. Choose a suitable timeout.
+
+\begin{tabularx}{\linewidth}{@{}>{\raggedright\arraybackslash}p{34mm}YY@{}}
+\toprule
+Check & Measures & Status\\
+\midrule
+Path preview & Shape of route and poses & Sets reference poses in MuJoCo\\
+Static contact test & Contact at returned poses & Passed for the nine returned routes\\
+Fixed-command dynamics & Physical response to commands & Straight test passed; disturbed starts missed or made contact\\
+Closed-loop tracking & Actual pose, stop, contact and articulation & Pending follower integration\\
+Sensor-based navigation & Localization, obstacle estimation and feedback & Ideal sensors available; integrated estimator and online replanner pending\\
+\bottomrule
+\end{tabularx}
+
+The goal requires trailer position error at most \(0.05\unit{m}\), heading error at most \(3^\circ\), and both axle speeds at most \(0.05\unit{m/s}\) for one second. The runner exits on contact, excessive sampled articulation, timeout or successful hold. It measures actual trajectory clearance at each \(50\unit{ms}\) step. The static planner check cannot establish these dynamic results.
+
+\begingroup\small
+\begin{thebibliography}{9}
+\setlength{\itemsep}{0pt}
+\bibitem{hart} P.~E. Hart, N.~J. Nilsson and B. Raphael, A Formal Basis for the Heuristic Determination of Minimum Cost Paths, IEEE Transactions on Systems Science and Cybernetics, 1968. \href{https://ai.stanford.edu/~nilsson/OnlinePubs-Nils/PublishedPapers/astar.pdf}{Paper}.
+\bibitem{dolgov} D. Dolgov et al., Practical Search Techniques in Path Planning for Autonomous Driving, STAIR, 2008. \href{https://ai.stanford.edu/~ddolgov/papers/dolgov_gpp_stair08.pdf}{Paper}.
+\bibitem{mujoco} Google DeepMind, MuJoCo 3.3.7 documentation, Computation. \href{https://mujoco.readthedocs.io/en/3.3.7/computation/index.html}{Reference}.
+\bibitem{ljungqvist} O. Ljungqvist et al., A path planning and path-following control framework for a general 2-trailer with a car-like tractor, 2019. \href{https://arxiv.org/abs/1904.01651}{Preprint}.
+\end{thebibliography}
+\endgroup
 
 \end{document}
