@@ -32,7 +32,11 @@ def assert_reference_constraints(sim, plan, reference):
             assert 0 < ds <= .15+1e-9
             vm = max(a.speed_limit_mps,b.speed_limit_mps)
             assert vm*abs(b.steering_rad-a.steering_rad)/ds <= cfg.steering_rate_radps+1e-8
-            assert b.speed_limit_mps**2-a.speed_limit_mps**2 <= 2*cfg.acceleration_mps2*ds+1e-8
+            accel = cfg.acceleration_mps2 if seg.direction>0 else min(cfg.acceleration_mps2,cfg.reverse_acceleration_mps2)
+            assert b.speed_limit_mps**2-a.speed_limit_mps**2 <= 2*accel*ds+1e-8
+            for p in (a,b):
+                stopping_space = p.speed_limit_mps*cfg.brake_build_up_s + p.speed_limit_mps**2/(2*cfg.braking_mps2)
+                assert stopping_space <= seg.points[-1].s_m-p.s_m+1e-8
             assert a.speed_limit_mps**2-b.speed_limit_mps**2 <= 2*cfg.braking_mps2*ds+1e-8
             factor = max(abs(tan(p.steering_rad)/world.wheelbase) for p in (a,b))
             factor = max(factor, *(abs(sin(p.tractor_heading-p.trailer_heading)*cos(p.tractor_heading-p.trailer_heading)/world.hitch_length) for p in (a,b)))

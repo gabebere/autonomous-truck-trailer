@@ -116,6 +116,17 @@ python -m truck_trailer.course_benchmark --case course-maneuver --mode search-on
 
 See [trajectory generation](docs/trajectory_generation.md) for the speed-envelope interface and verified results. The mixed-gear search now penalizes direction changes with a default cost of 40 equivalent meters; override it with `--gear-change-penalty`. The maneuver course now uses a single forward-to-reverse switch.
 
+## Physical accelerator and brake mode
+
+The simulator supports acceleration demand, service braking, gear selection and steering without a speed setpoint. Adam's original velocity-command interface remains available.
+
+```sh
+python -m truck_trailer.longitudinal_benchmark --output-dir longitudinal-results
+mjpython -m truck_trailer --scene bench --acceleration-mode --viewer
+```
+
+Keys: W accelerator, X brake, Z coast, S full service brake, F/V/N gear, A/D steering, C center, R reset. See [longitudinal controls and measured profiles](docs/longitudinal_controls.md).
+
 ## Run checks
 
 ```sh

@@ -29,9 +29,12 @@ class EnvelopeConfig:
     braking_mps2: float = 0.5
     lateral_acceleration_mps2: float = 0.5
     steering_rate_radps: float = STEERING_RATE
+    reverse_acceleration_mps2: float = 0.25
+    brake_build_up_s: float = 0.4
 
     def __post_init__(self):
-        if not all(isfinite(v) and v > 0 for v in asdict(self).values()):
+        if (not all(isfinite(v) and v > 0 for k,v in asdict(self).items() if k != "brake_build_up_s")
+                or not isfinite(self.brake_build_up_s) or self.brake_build_up_s < 0):
             raise ValueError("envelope parameters must be finite and positive")
         if (self.forward_limit_mps > VELOCITY_LIMITS[1] or
                 self.reverse_limit_mps > -VELOCITY_LIMITS[0] or
@@ -223,9 +226,15 @@ def _speed_envelope(samples, direction, world, cfg):
         curvature = max(factor[i:i+2])
         if curvature > 1e-12:
             limit[i:i+2] = np.minimum(limit[i:i+2], sqrt(cfg.lateral_acceleration_mps2/curvature))
+    # Conservative braking space for the finite build-up after the brake is
+    # requested. This is a stop-distance envelope, not an actual control law.
+    remaining = ds[-1]-ds
+    b_tau = cfg.braking_mps2*cfg.brake_build_up_s
+    limit = np.minimum(limit, np.sqrt(b_tau*b_tau+2*cfg.braking_mps2*remaining)-b_tau)
     limit[0] = limit[-1] = 0.
+    accel_limit = cfg.acceleration_mps2 if direction > 0 else min(cfg.acceleration_mps2,cfg.reverse_acceleration_mps2)
     for i in range(1, len(samples)):
-        limit[i] = min(limit[i], sqrt(limit[i-1]**2+2*cfg.acceleration_mps2*(ds[i]-ds[i-1])))
+        limit[i] = min(limit[i], sqrt(limit[i-1]**2+2*accel_limit*(ds[i]-ds[i-1])))
     for i in range(len(samples)-2, -1, -1):
         limit[i] = min(limit[i], sqrt(limit[i+1]**2+2*cfg.braking_mps2*(ds[i+1]-ds[i])))
     return limit
@@ -305,12 +314,14 @@ def main():
     parser.add_argument("--braking-limit", type=float, default=.5)
     parser.add_argument("--lateral-acceleration-limit", type=float, default=.5)
     parser.add_argument("--steering-rate", type=float, default=45., help="degrees/s")
+    parser.add_argument("--reverse-acceleration-limit", type=float, default=.25)
+    parser.add_argument("--brake-build-up", type=float, default=.4, help="Stop-distance allowance in seconds")
     add_search_arguments(parser)
     args = parser.parse_args()
     try:
         config = EnvelopeConfig(args.blend_distance, args.forward_speed_limit, args.reverse_speed_limit,
                                 args.acceleration_limit, args.braking_limit, args.lateral_acceleration_limit,
-                                radians(args.steering_rate))
+                                radians(args.steering_rate), args.reverse_acceleration_limit, args.brake_build_up)
         search = config_from_args(args)
     except ValueError as exc:
         parser.error(str(exc))

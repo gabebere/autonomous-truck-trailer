@@ -11,7 +11,7 @@
 \fancyhf{}
 \fancyhead[L]{\small\color{muted} Autonomous Truck--Trailer}
 \fancyhead[R]{\small\color{muted} MuJoCo simulation}
-\fancyfoot[L]{\small\color{muted} Technical report \enspace / \enspace Revision 0.16}
+\fancyfoot[L]{\small\color{muted} Technical report \enspace / \enspace Revision 0.17}
 \fancyfoot[R]{\small\color{muted}\thepage}
 \setlength{\parindent}{0pt}
 \setlength{\parskip}{5pt}
@@ -61,7 +61,7 @@ Asset & Geometry or use\\
 \code{tractor.xml} & \(3.6\unit{m}\) wheelbase. \(2.5\unit{m}\) wide cab. \(7000\unit{kg}\) total tractor mass including its wheels and steering knuckles.\\
 \code{trailer.xml} & \(8.0\unit{m}\) from hitch to axle. \(12.0\unit{m}\) by \(2.5\unit{m}\) bed. \(15000\unit{kg}\) loaded mass including the wheels. Camera on the rear face at approximately \(2.1\unit{m}\) above the ground.\\
 \code{settings.xml} & Defaults for contact, rendering, and tires. All axles use a \(2.0\unit{m}\) track and \(0.5\unit{m}\) wheel radius.\\
-\code{actuators.xml} & Two front steering servos, two rear drive motors, and tractor IMU definitions.\\
+\code{actuators.xml} & Two steering servos, two drive motors, six service-brake torque actuators, and IMU definitions.\\
 \code{bench.xml} & Empty flat plane. Use it to check steering, drive, and hitch behavior.\\
 \code{yard.xml} & Dock wall, guide lines, two static containers, and a barrier. The bay 07 target is \((-24.5,\,0,\,0)\) in meters and radians.\\
 \code{bay\_07\_marker.xml} & White board with a \(0.8\unit{m}\) ArUco pattern behind bay 07.\\
@@ -71,7 +71,7 @@ Asset & Geometry or use\\
 The displayed cab, chassis, wheels, and containers use CC0 meshes from Innerscene. The meshes attach to the corresponding vehicle bodies and wheel joints. Separate boxes and cylinders handle contact. The mesh sources and adaptations are in \code{models/assets/ASSETS.md}. The marker cells encode OpenCV dictionary \code{DICT\_4X4\_50}, ID 7.
 
 \subsection*{Timing and actuation}
-Physics runs at \(500\unit{Hz}\). The actuator adapter runs at \(100\unit{Hz}\). It maps the equivalent steer target to left and right Ackermann angles. It adjusts each rear spin target for the measured turn curvature. The speed servo applies bounded motor torque up to \(12000\unit{N\,m}\) per rear wheel. Use measured speed and steering to check the vehicle response.
+Physics runs at \(500\unit{Hz}\). The actuator adapter runs at \(100\unit{Hz}\). It maps the equivalent steer target to left and right Ackermann angles. It adjusts each rear spin target for the measured turn curvature. In legacy velocity mode the speed servo applies bounded motor torque up to \(12000\unit{N\,m}\) per rear wheel. Use measured speed and steering to check the vehicle response.
 
 \newpage
 \section{Simulation assumptions}
@@ -593,7 +593,7 @@ Let \(C=\max(|\tan\delta|/L_c,|\sin\beta\cos\beta|/L_t)\). The nodal speed envel
  |v|\le \min\left(v_{\rm gear},\frac{\dot\delta_{\rm max}}{|d\delta/ds|},
                     \sqrt{\frac{a_{\rm lat}}{C}}\right).
 \]
-Omit terms with zero denominator. Propagate speed bounds from mandatory stops using \(v_{i+1}^2\le v_i^2+2a\Delta s\) and the corresponding backward braking pass. Use provisional acceleration, braking and lateral bounds of 0.4, 0.5 and \(0.5\unit{m/s^2}\). These are generator parameters. The LQR remains unchanged and does not yet consume this reference.
+Omit terms with zero denominator. Propagate speed bounds from mandatory stops using \(v_{i+1}^2\le v_i^2+2a\Delta s\) and the corresponding backward braking pass. Use provisional forward/reverse acceleration bounds of 0.4/0.25, braking and lateral bounds of \(0.5\unit{m/s^2}\), and 0.4 s brake build-up allowance for the stop-distance envelope. The LQR remains unchanged and does not yet consume this reference.
 
 \subsection*{Mixed-gear obstacle course}
 The new 63 m by 42 m maneuver yard starts the rig in a blind lane. All seven 1.2 m reverse primitives are blocked. Mixed-gear goal-to-start search includes gear in the state key and penalizes gear changes. The original penalty of 0.8 m-equivalent gave 86.77 m and five changes. With the revised default penalty of 40 per switch, the search gives 68.21 m, 4,916 expansions and one change.
@@ -615,6 +615,43 @@ All 3,146 reference samples passed static contact, local kinematic and nodal env
 python -m truck_trailer.trajectory course-maneuver \
   --search-strategy mixed --output maneuver-reference.json
 \end{verbatim}
+\newpage
+\section{Physical longitudinal control}
+The pedal interface accepts drive acceleration demand, brake demand, steering, and gear. MuJoCo computes speed from wheel torque and contact. The legacy velocity servo remains available for the LQR. Braking has priority over drive. Gear engagement requires near-zero speed for a reversal.
+
+The drive torque per rear wheel is
+\[
+ T_d=\frac{g M_0 r_w a_d}{2},
+ \qquad M_0=22000\unit{kg},
+\]
+where \(g\) is the gear sign and \(a_d\) is the filtered drive demand. The governor tapers drive torque near the existing speed caps. The service brake opposes wheel spin \(\omega\) on all axles:
+\[
+ T_b=-\frac{(M_0 b_d+C_{rr}Mg_0) f r_w}{2}
+               \tanh(\omega/0.15).
+\]
+Here \(b_d\) is filtered brake demand, \(g_0\) is gravity magnitude, and \(f\) is the axle force share. The nominal front, rear and trailer shares are 0.16, 0.27 and 0.57. The trailer has brakes and no propulsion.
+
+The drive demands are limited to 0.6 m/s\(^2\) forward and 0.4 m/s\(^2\) reverse. The service-brake demand limit is 1.2 m/s\(^2\). Drive, tractor brake and trailer brake time constants are 0.35, 0.25 and 0.40 s. The rolling coefficient is 0.006, consistent with the range in an EPA heavy-duty model \cite{epa}. These are provisional yard parameters, not a calibrated production drivetrain.
+
+\begin{tabularx}{\linewidth}{@{}Y r r@{}}
+\toprule
+Bench measurement & Forward & Reverse\\
+\midrule
+Peak speed magnitude (m/s) & 2.91 & 0.96\\
+Peak drive acceleration (m/s\(^2\)) & 0.52 & 0.33\\
+Speed at brake request (m/s) & 2.90 & 0.92\\
+Peak braking deceleration (m/s\(^2\)) & 1.22 & 1.13\\
+Stopping time (s) & 2.75 & 1.10\\
+Stopping distance (m) & 4.40 & 0.62\\
+\bottomrule
+\end{tabularx}
+
+The bench commands six seconds of drive, one second of coast, then five seconds of service brake. Measure stopping when speed magnitude reaches 0.05 m/s. Both runs stopped without contact. The planner's new stop-distance cap includes an allowance \(v\tau+v^2/(2b)\). The LQR still uses its original interface. See \code{docs/longitudinal\_controls.md}.
+
+\begin{verbatim}
+python -m truck_trailer.longitudinal_benchmark --output-dir results
+mjpython -m truck_trailer --scene bench --acceleration-mode --viewer
+\end{verbatim}
 \begingroup\small
 \begin{thebibliography}{9}
 \setlength{\itemsep}{0pt}
@@ -622,6 +659,7 @@ python -m truck_trailer.trajectory course-maneuver \
 \bibitem{dolgov} D. Dolgov et al., Practical Search Techniques in Path Planning for Autonomous Driving, STAIR, 2008. \href{https://ai.stanford.edu/~ddolgov/papers/dolgov_gpp_stair08.pdf}{Paper}.
 \bibitem{mujoco} Google DeepMind, MuJoCo 3.3.7 documentation, Computation. \href{https://mujoco.readthedocs.io/en/3.3.7/computation/index.html}{Reference}.
 \bibitem{ljungqvist} O. Ljungqvist et al., A path planning and path-following control framework for a general 2-trailer with a car-like tractor, 2019. \href{https://arxiv.org/abs/1904.01651}{Preprint}.
+\bibitem{epa} U.S. EPA, Heavy-Duty Diesel Vehicle Modal Emission Model, Volume I: Modeling Framework. \href{https://nepis.epa.gov/Exe/ZyPURL.cgi?Dockey=P1007J05.TXT}{Reference}.
 \end{thebibliography}
 \endgroup
 

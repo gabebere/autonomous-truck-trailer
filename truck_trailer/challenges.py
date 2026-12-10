@@ -11,11 +11,11 @@ import cv2
 import mujoco
 import numpy as np
 
-from .simulation import CONTROL_PERIOD, ControlCommand, InitialState, Observation, TruckTrailerSimulator
+from .simulation import CONTROL_PERIOD, AccelerationCommand, ControlCommand, InitialState, Observation, TruckTrailerSimulator
 
 
 TargetPose = tuple[float, float, float]
-Controller = Callable[[Observation, TargetPose], ControlCommand]
+Controller = Callable[[Observation, TargetPose], ControlCommand | AccelerationCommand]
 POSITION_TOLERANCE = 0.05
 HEADING_TOLERANCE = radians(3)
 ARTICULATION_LIMIT = radians(60)
