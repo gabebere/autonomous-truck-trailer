@@ -34,6 +34,7 @@ class NMPCConfig:
     calibrated: bool = True
     planning_limit_deg: float = 20.0
     steering_reserve_deg: float = 3.0
+    aligned_staging: bool = False
 
     def __post_init__(self):
         if (not isfinite(self.period_s) or self.period_s < CONTROL_PERIOD
@@ -298,6 +299,23 @@ class NMPCController:
             tractor_angle=abs(wrap(obs.tractor_heading-end.tractor_heading))
             at_stop=(terr<.10 and cerr<.18 and angle<np.deg2rad(3)
                      and tractor_angle<np.deg2rad(5) and abs(obs.velocity)<.035)
+        if not final and self.config.aligned_staging and not at_stop:
+            # A recovery staging point only fixes alignment. If the next
+            # reference is a straight reverse, beginning partway down that
+            # already checked line is valid once both axles are aligned.
+            following = self.reference.segments[self.index+1]
+            if (segment.direction == 1 and following.direction == -1
+                    and max(abs(p.steering_rad) for p in following.points) < 1e-6
+                    and abs(obs.velocity) < .035):
+                th = end.trailer_heading
+                dx, dy = obs.trailer_x-end.trailer_x, obs.trailer_y-end.trailer_y
+                cx, cy = obs.tractor_x-end.tractor_x, obs.tractor_y-end.tractor_y
+                along = dx*cos(th)+dy*sin(th)
+                trailer_lateral = abs(-dx*sin(th)+dy*cos(th))
+                tractor_lateral = abs(-cx*sin(th)+cy*cos(th))
+                at_stop = (-1.5 < along <= .1 and trailer_lateral < .08
+                           and tractor_lateral < .12 and angle < np.deg2rad(1)
+                           and abs(wrap(obs.tractor_heading-end.tractor_heading)) < np.deg2rad(1.5))
         if at_stop:
             if final:
                 self.finished=True

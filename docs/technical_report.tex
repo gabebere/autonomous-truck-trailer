@@ -11,7 +11,7 @@
 \fancyhf{}
 \fancyhead[L]{\small\color{muted} Autonomous Truck--Trailer}
 \fancyhead[R]{\small\color{muted} MuJoCo simulation}
-\fancyfoot[L]{\small\color{muted} Technical report \enspace / \enspace Revision 0.19}
+\fancyfoot[L]{\small\color{muted} Technical report \enspace / \enspace Revision 0.20}
 \fancyfoot[R]{\small\color{muted}\thepage}
 \setlength{\parindent}{0pt}
 \setlength{\parskip}{5pt}
@@ -733,6 +733,33 @@ Maneuver & 20 & 35.476 & 0.866 & 0.223\\
 \end{tabularx}
 
 All four calibrated tests timed out. None collided or exceeded the articulation limit. The hard run passed its previous steering-limited stall. The maneuver run completed the gear change. The two previous successful courses did not meet the docking tolerance with this controller. The remaining failure is low-speed terminal tracking. The calibrated controller remains experimental and does not replace the original controller or the LQR. See \code{docs/calibrated\_nmpc.md} for reproducible test commands and numerical results.
+
+
+\section{Terminal alignment recovery}
+The calibrated controller can stop near the dock with residual lateral error. The remaining reverse distance can be insufficient to correct this error. The recovery generates a new local maneuver from the measured stationary state. It does not reset the simulator or change the global Hybrid A* plan.
+
+The benchmark detects a low-speed stall near the final target for four seconds. Fit five bounded forward motion primitives to a staged configuration where both axles align with the docking line. Add a straight forward alignment section of 3 m for larger corrections when space permits. Append a straight reverse segment. Test the candidate for sampled vehicle clearance and endpoint accuracy. Reject a candidate with planned clearance below 0.2 m.
+
+Use the existing pedal NMPC for both segments. Limit the forward and reverse speed references to 0.6 and 0.5 m/s. The staging rule permits a small longitudinal discrepancy only if both axles have sufficient alignment and near-zero speed before reversing. The final target tolerances remain unchanged. Allow at most two local recovery attempts.
+
+\begin{tabularx}{\linewidth}{Yrrrr}
+\toprule
+Course & Error (cm) & Yaw ($^\circ$) & Minimum gap (m) & Time (s)\\
+\midrule
+Easy & 3.20 & 0.111 & 0.296 & 143.05\\
+Medium & 1.22 & 0.060 & 0.481 & 228.65\\
+Hard & 3.71 & 0.049 & 0.962 & 364.10\\
+Maneuver & 0.90 & 0.010 & 0.223 & 180.90\\
+\bottomrule
+\end{tabularx}
+
+All four complete-course tests meet the docking acceptance criteria. There are no collisions or articulation-limit violations. The medium run uses two recovery maneuvers. The other runs use one each. Recovery adds travel distance and gear changes. These individual tests do not establish robust or real-time performance. The LQR remains unchanged. See \code{docs/terminal\_recovery.md} and \code{docs/terminal\_recovery\_results.json}.
+
+\begin{verbatim}
+python -m truck_trailer.nmpc_benchmark course-hard \
+  --plan docs/benchmarks/calibrated/course-hard.json.gz \
+  --terminal-recovery --output-dir results/recovery/hard
+\end{verbatim}
 
 \begingroup\small
 \begin{thebibliography}{9}

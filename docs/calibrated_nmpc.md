@@ -1,5 +1,7 @@
 # System identification and calibrated NMPC
 
+The results on this page are for the calibrated predictor without terminal recovery. The subsequent [terminal recovery experiment](terminal_recovery.md) passed all four courses using the same global route fixtures.
+
 This experiment does not change MuJoCo physics, the LQR, or any obstacle course. The previous NMPC commit provides the baseline: `73b9ad0`. The new predictor uses an independently measured steering response rather than assuming that a perfect bicycle model reproduces the wheel-contact physics.
 
 ## Identification experiment
