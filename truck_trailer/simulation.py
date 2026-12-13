@@ -165,7 +165,8 @@ class TruckTrailerSimulator:
             "rear_left", "rear_right",
         )]
         self._wheel_radius = float(self.model.geom("rear_left_tire").size[0])
-        self._vehicle_mass = float(np.sum(self.model.body_mass))
+        # Static scene bodies must not contribute to the rig rolling resistance.
+        self._vehicle_mass = float(self.model.body_subtreemass[self.model.body("tractor").id])
         self._control_steps = round(CONTROL_PERIOD / self.model.opt.timestep)
         self._actuator_steps = round(ACTUATOR_PERIOD / self.model.opt.timestep)
         self._renderer = None

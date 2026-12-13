@@ -102,3 +102,18 @@ def test_invalid_pedal_commands_are_rejected():
                 sim.step(command)
     finally:
         sim.close()
+
+
+def test_rolling_resistance_excludes_static_scene_mass():
+    speeds = []
+    for scene in ("bench", "yard", "course-easy"):
+        sim = TruckTrailerSimulator(scene)
+        try:
+            sim.reset()
+            for _ in range(60):
+                obs = sim.step(AccelerationCommand(.4, gear=-1))
+            speeds.append(obs.velocity)
+        finally:
+            sim.close()
+    assert speeds[0] < -.6
+    assert speeds == pytest.approx([speeds[0]] * 3, abs=1e-6)

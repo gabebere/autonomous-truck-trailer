@@ -11,7 +11,7 @@
 \fancyhf{}
 \fancyhead[L]{\small\color{muted} Autonomous Truck--Trailer}
 \fancyhead[R]{\small\color{muted} MuJoCo simulation}
-\fancyfoot[L]{\small\color{muted} Technical report \enspace / \enspace Revision 0.17}
+\fancyfoot[L]{\small\color{muted} Technical report \enspace / \enspace Revision 0.18}
 \fancyfoot[R]{\small\color{muted}\thepage}
 \setlength{\parindent}{0pt}
 \setlength{\parskip}{5pt}
@@ -23,7 +23,7 @@
 pdfsubject={Implemented simulator, assets, controls and checks}}
 
 \begin{document}
-{\color{accent}\sffamily\bfseries TECHNICAL REPORT \enspace / \enspace 10 DECEMBER 2026}\par
+{\color{accent}\sffamily\bfseries TECHNICAL REPORT \enspace / \enspace 13 DECEMBER 2026}\par
 \vspace{2mm}
 {\color{ink}\sffamily\bfseries\fontsize{29}{33}\selectfont Autonomous Truck--Trailer\par}
 {\color{muted}\sffamily\Large MuJoCo simulation and controls\par}
@@ -652,6 +652,46 @@ The bench commands six seconds of drive, one second of coast, then five seconds 
 python -m truck_trailer.longitudinal_benchmark --output-dir results
 mjpython -m truck_trailer --scene bench --acceleration-mode --viewer
 \end{verbatim}
+
+\section{Nonlinear model predictive control}
+The experimental NMPC uses the pedal interface. It does not change the LQR. The controller reads the measured tractor pose, trailer pose, speed, steering angle and filtered actuator demands. It reads the existing spatial reference. The reference contains no prescribed timestamps or velocity commands.
+
+The controller solves a nonlinear optimization problem every 0.2 s. The prediction horizon contains 18 steps (3.6 s). The predictor uses the low-speed articulated kinematics, with a 3.6 m wheelbase and an 8 m hitch-to-trailer-axle distance. It models drive and brake demand buildup, rolling resistance, speed governing and steering slew. MuJoCo supplies independent contact and wheel physics.
+
+Let $v$ be signed speed, $\delta$ equivalent steering, and $\theta$ and $\theta_t$ the tractor and trailer headings. The predictor uses
+\[
+\dot\theta=\frac{v\tan\delta}{3.6},\qquad
+\dot\theta_t=\frac{v\sin(\theta-\theta_t)}{8}.
+\]
+The optimizer selects signed pedal effort $u$ and steering rate at each step. It maps $u$ to accelerator demand $\max(0,u)$ and brake demand $\max(0,-u)$. It integrates the first optimized steering rate to form the steering request. Gear follows the current reference segment. The controller does not request both pedals at the same time.
+
+The objective penalizes tractor and trailer pose errors, articulation error, steering-reference error, speed-envelope excess and input changes. It rewards reference progress. The speed envelope is a soft reference bound, not a timed command. The optimizer constrains input effort, steering rate, gear speed and articulation. It applies the first input, then updates the state from MuJoCo. CasADi and IPOPT solve the optimization. The controller accepts finite feasible iterates at the iteration limit and uses full service brake when no feasible iterate is available.
+
+\subsection{Independent course tests}
+The benchmark uses the existing search-only path plans and measured MuJoCo axle poses. Docking requires position error at most 0.05 m, heading error at most 3 degrees, and both axle speeds at most 0.05 m/s for one second. Collision or articulation above 60 degrees fails a run.
+
+\begin{tabularx}{\linewidth}{Ylrrrr}
+\toprule
+Course & Result & Time (s) & Error (m) & Yaw ($^\circ$) & Gap (m)\\
+\midrule
+Straight & Docked & 12.75 & 0.004 & 0.02 & 1.527\\
+Easy & Docked & 71.70 & 0.008 & 0.04 & 1.378\\
+Medium & Docked & 71.85 & 0.021 & 0.05 & 0.297\\
+Hard & Timeout & 381.05 & 28.395 & 46.70 & 1.506\\
+Maneuver & Timeout & 169.95 & 35.476 & 4.59 & 0.401\\
+\bottomrule
+\end{tabularx}
+
+The straight, easy and medium runs met the docking criteria. All five runs avoided contact and stayed below the articulation limit. The hard run stopped on a sustained curve. The maneuver run stopped before the forward-to-reverse transition. Both failures occurred near maximum planned steering. The controller does not yet demonstrate reliable recovery or mixed-gear docking.
+
+The 95th-percentile solve time was 164--176 ms in concurrent offline runs. Most solves reached the iteration limit. The optimizer does not include explicit obstacle constraints. These tests do not establish collision guarantees or real-time performance.
+The simulator calculates rolling resistance from the mass of the vehicle subtree, not the static scene bodies. Identical reverse pedal inputs now produce identical responses on the bench and on populated maps. See \code{docs/nmpc.md} and \code{docs/nmpc\_results.json}.
+
+\begin{verbatim}
+python -m truck_trailer.nmpc_benchmark course-easy \
+  --output-dir results/nmpc/easy
+\end{verbatim}
+
 \begingroup\small
 \begin{thebibliography}{9}
 \setlength{\itemsep}{0pt}

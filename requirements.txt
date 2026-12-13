@@ -7,3 +7,5 @@ scipy==1.16.3
 matplotlib>=3.8
 control>=0.10
 pytest>=8.0
+# Nonlinear model predictive controller
+casadi==3.7.2

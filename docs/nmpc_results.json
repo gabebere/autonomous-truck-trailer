@@ -1,0 +1,205 @@
+[
+  {
+    "case": "straight",
+    "status": "docked",
+    "elapsed_s": 12.750000000000927,
+    "wall_s": 10.184342625027057,
+    "position_error_m": 0.003911700140152526,
+    "heading_error_deg": 0.02093380432075202,
+    "peak_articulation_deg": 0.15544061718913862,
+    "min_clearance_m": 1.5270657539367676,
+    "collision": false,
+    "peak_speed_mps": 0.9420263546454244,
+    "final_speed_mps": -3.4250117889231836e-05,
+    "segment": 0,
+    "reference": {
+      "length_m": 7.4999568012461015,
+      "original_length_m": 7.4999568012461015,
+      "segments": 1,
+      "moving_blends": 0,
+      "stationary_transitions": 0,
+      "gear_changes": 0,
+      "minimum_clearance_m": 1.2550238100637274,
+      "maximum_speed_limit_mps": 1.0
+    },
+    "config": {
+      "period_s": 0.2,
+      "horizon_steps": 18,
+      "forward_speed_cap": 1.5,
+      "reverse_speed_cap": 0.9,
+      "progress_weight": 15.0,
+      "max_iterations": 45
+    },
+    "solve_count": 61,
+    "solve_mean_ms": 148.9082637546416,
+    "solve_p95_ms": 169.13900000508875,
+    "solver_statuses": {
+      "Solved_To_Acceptable_Level": 3,
+      "Maximum_Iterations_Exceeded": 57,
+      "Solve_Succeeded": 1
+    },
+    "fallbacks": 0
+  },
+  {
+    "case": "course-easy",
+    "status": "docked",
+    "elapsed_s": 71.7000000000143,
+    "wall_s": 60.975319874996785,
+    "position_error_m": 0.007837520255779893,
+    "heading_error_deg": 0.0390094238514265,
+    "peak_articulation_deg": 56.45805341366263,
+    "min_clearance_m": 1.3781825304031372,
+    "collision": false,
+    "peak_speed_mps": 0.9430889851160877,
+    "final_speed_mps": -1.4696419467637264e-05,
+    "segment": 0,
+    "reference": {
+      "length_m": 59.38092878464567,
+      "original_length_m": 59.38095113573772,
+      "segments": 1,
+      "moving_blends": 1,
+      "stationary_transitions": 0,
+      "gear_changes": 0,
+      "minimum_clearance_m": 1.2442560671450833,
+      "maximum_speed_limit_mps": 1.0
+    },
+    "config": {
+      "period_s": 0.2,
+      "horizon_steps": 18,
+      "forward_speed_cap": 1.5,
+      "reverse_speed_cap": 0.9,
+      "progress_weight": 15.0,
+      "max_iterations": 45
+    },
+    "solve_count": 355,
+    "solve_mean_ms": 151.5696716006242,
+    "solve_p95_ms": 173.81713761133145,
+    "solver_statuses": {
+      "Maximum_Iterations_Exceeded": 350,
+      "Solved_To_Acceptable_Level": 4,
+      "Solve_Succeeded": 1
+    },
+    "fallbacks": 0
+  },
+  {
+    "case": "course-medium",
+    "status": "docked",
+    "elapsed_s": 71.85000000001395,
+    "wall_s": 60.01136050000787,
+    "position_error_m": 0.020829288646947667,
+    "heading_error_deg": 0.05105535657885081,
+    "peak_articulation_deg": 56.94660745999532,
+    "min_clearance_m": 0.297351621557803,
+    "collision": false,
+    "peak_speed_mps": 0.9443466003518276,
+    "final_speed_mps": -1.7786154962779224e-05,
+    "segment": 0,
+    "reference": {
+      "length_m": 59.36356773870851,
+      "original_length_m": 59.365153513498335,
+      "segments": 1,
+      "moving_blends": 1,
+      "stationary_transitions": 0,
+      "gear_changes": 0,
+      "minimum_clearance_m": 0.25796350887750297,
+      "maximum_speed_limit_mps": 1.0
+    },
+    "config": {
+      "period_s": 0.2,
+      "horizon_steps": 18,
+      "forward_speed_cap": 1.5,
+      "reverse_speed_cap": 0.9,
+      "progress_weight": 15.0,
+      "max_iterations": 45
+    },
+    "solve_count": 356,
+    "solve_mean_ms": 149.24329327791537,
+    "solve_p95_ms": 176.29513575229794,
+    "solver_statuses": {
+      "Maximum_Iterations_Exceeded": 354,
+      "Solved_To_Acceptable_Level": 2
+    },
+    "fallbacks": 0
+  },
+  {
+    "case": "course-hard",
+    "status": "timeout",
+    "elapsed_s": 381.05000000109135,
+    "wall_s": 301.25655775005,
+    "position_error_m": 28.39469333379261,
+    "heading_error_deg": 46.69921417855704,
+    "peak_articulation_deg": 54.28280959331299,
+    "min_clearance_m": 1.5056677483703897,
+    "collision": false,
+    "peak_speed_mps": 0.9502401097520115,
+    "final_speed_mps": 5.195787492474669e-05,
+    "segment": 0,
+    "reference": {
+      "length_m": 205.4397842015526,
+      "original_length_m": 205.44029848462992,
+      "segments": 1,
+      "moving_blends": 1,
+      "stationary_transitions": 0,
+      "gear_changes": 0,
+      "minimum_clearance_m": 1.1742742774231012,
+      "maximum_speed_limit_mps": 1.0
+    },
+    "config": {
+      "period_s": 0.2,
+      "horizon_steps": 18,
+      "forward_speed_cap": 1.5,
+      "reverse_speed_cap": 0.9,
+      "progress_weight": 15.0,
+      "max_iterations": 45
+    },
+    "solve_count": 1906,
+    "solve_mean_ms": 142.47512440248474,
+    "solve_p95_ms": 174.47614597040229,
+    "solver_statuses": {
+      "Solved_To_Acceptable_Level": 11,
+      "Maximum_Iterations_Exceeded": 1889,
+      "Solve_Succeeded": 2,
+      "Error_In_Step_Computation": 4
+    },
+    "fallbacks": 0
+  },
+  {
+    "case": "course-maneuver",
+    "status": "timeout",
+    "elapsed_s": 169.95000000008338,
+    "wall_s": 126.71378108300269,
+    "position_error_m": 35.4763053326583,
+    "heading_error_deg": 4.592115806567993,
+    "peak_articulation_deg": 11.26712748868503,
+    "min_clearance_m": 0.40102720260620117,
+    "collision": false,
+    "peak_speed_mps": 1.6003007874084996,
+    "final_speed_mps": -0.0001941870201596434,
+    "segment": 0,
+    "reference": {
+      "length_m": 68.21243891990505,
+      "original_length_m": 68.21237448579397,
+      "segments": 2,
+      "moving_blends": 2,
+      "stationary_transitions": 0,
+      "gear_changes": 1,
+      "minimum_clearance_m": 0.2670698559130625,
+      "maximum_speed_limit_mps": 3.0
+    },
+    "config": {
+      "period_s": 0.2,
+      "horizon_steps": 18,
+      "forward_speed_cap": 1.5,
+      "reverse_speed_cap": 0.9,
+      "progress_weight": 15.0,
+      "max_iterations": 45
+    },
+    "solve_count": 850,
+    "solve_mean_ms": 135.24567902423715,
+    "solve_p95_ms": 164.0942063910188,
+    "solver_statuses": {
+      "Maximum_Iterations_Exceeded": 850
+    },
+    "fallbacks": 0
+  }
+]

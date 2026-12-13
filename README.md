@@ -127,6 +127,18 @@ mjpython -m truck_trailer --scene bench --acceleration-mode --viewer
 
 Keys: W accelerator, X brake, Z coast, S full service brake, F/V/N gear, A/D steering, C center, R reset. See [longitudinal controls and measured profiles](docs/longitudinal_controls.md).
 
+## Experimental nonlinear MPC (pedal controller)
+
+This controller is independent of the LQR and sends acceleration, braking and steering commands to MuJoCo. It uses the existing Hybrid A* spatial reference.
+
+```bash
+python -m pip install -r requirements.txt
+python -m truck_trailer.nmpc_benchmark course-easy --output-dir results/nmpc/easy
+mjpython -m truck_trailer.nmpc_benchmark course-maneuver --output-dir results/nmpc/maneuver --preview
+```
+
+See [NMPC controller and benchmark](docs/nmpc.md) for the four course commands, controller objective, acceptance checks and limitations.
+
 ## Run checks
 
 ```sh
