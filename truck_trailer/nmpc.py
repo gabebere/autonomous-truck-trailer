@@ -12,6 +12,7 @@ import casadi as ca
 import numpy as np
 
 from .planning import wrap
+from .identification import load_calibration, WHEELBASE
 from .simulation import (
     AccelerationCommand, CONTROL_PERIOD, STEERING_LIMIT, STEERING_RATE,
     FORWARD_ACCEL_LIMIT, REVERSE_ACCEL_LIMIT, SERVICE_BRAKE_LIMIT,
@@ -26,10 +27,13 @@ from .trajectory import ReferenceSegment, SpatialTrajectory
 class NMPCConfig:
     period_s: float = 0.2
     horizon_steps: int = 18
-    forward_speed_cap: float = 1.5
-    reverse_speed_cap: float = 0.9
+    forward_speed_cap: float = 0.95
+    reverse_speed_cap: float = 0.85
     progress_weight: float = 15.0
     max_iterations: int = 45
+    calibrated: bool = True
+    planning_limit_deg: float = 20.0
+    steering_reserve_deg: float = 3.0
 
     def __post_init__(self):
         if (not isfinite(self.period_s) or self.period_s < CONTROL_PERIOD
@@ -37,7 +41,9 @@ class NMPCConfig:
                 or self.horizon_steps < 2 or self.max_iterations < 1
                 or not 0 < self.forward_speed_cap <= VELOCITY_LIMITS[1]
                 or not 0 < self.reverse_speed_cap <= -VELOCITY_LIMITS[0]
-                or not isfinite(self.progress_weight) or self.progress_weight <= 0):
+                or not isfinite(self.progress_weight) or self.progress_weight <= 0
+                or not 0 < self.planning_limit_deg <= 30
+                or not 0 <= self.steering_reserve_deg < 30):
             raise ValueError("invalid MPC timing, horizon, or speed bounds")
 
 
@@ -70,6 +76,24 @@ class SegmentMPC:
         self.steering = np.array([p.steering_rad for p in segment.points])
         self.speed = np.minimum([p.speed_limit_mps for p in segment.points],
                                 config.forward_speed_cap if self.gear>0 else config.reverse_speed_cap)
+        self.fit = load_calibration().for_gear(self.gear) if config.calibrated else None
+        if self.fit:
+            # At each geometric reference node estimate an admissible speed
+            # with physical steering reserve. This is an upper bound, not a schedule.
+            reserve = STEERING_LIMIT - np.deg2rad(config.steering_reserve_deg)
+            speeds = np.linspace(.15, max(config.forward_speed_cap,config.reverse_speed_cap), 33)
+            commands = np.linspace(0, reserve, 21)
+            for i, (th,tt,delta) in enumerate(zip(self.theta,self.trailer_theta,self.steering)):
+                if abs(delta)<1e-5:
+                    continue
+                beta = wrap(th-tt)*np.sign(delta)
+                k = abs(np.tan(delta)/WHEELBASE)
+                possible = np.max(self.fit.curvature(commands[None,:], beta, speeds[:,None]),axis=1)
+                allowed = speeds[possible>=k]
+                self.speed[i] = min(self.speed[i],float(allowed[-1]) if len(allowed) else .15)
+        if self.fit:
+            for i in range(len(self.speed)-2,-1,-1):
+                self.speed[i] = min(self.speed[i], np.sqrt(self.speed[i+1]**2+2*.25*(self.s[i+1]-self.s[i])))
         self._last_progress = 0.0
         self._warm = None
         self._build()
@@ -136,7 +160,9 @@ class SegmentMPC:
                 accel = .98*(drive-brake-resistance)
                 v1 = ca.fmax(0,v+h*accel)
                 vm = gear*(v+v1)/2
-                yawrate = vm*ca.tan(dm)/3.6
+                kappa = (self.fit.curvature(dm, _angle_error(th-tt), (v+v1)/2, ca)
+                         if self.fit else ca.tan(dm)/WHEELBASE)
+                yawrate = vm*kappa
                 trayaw = vm*ca.sin(th-tt)/8.0
                 thm = th+h*yawrate/2
                 ttm = tt+h*trayaw/2
@@ -165,7 +191,9 @@ class SegmentMPC:
             # Increase endpoint importance within the last meter, where a
             # five-centimeter stopping tolerance is more important than progress.
             end_weight = 1+4*ca.exp(-remaining/.7)
-            return end_weight*(12*tractor+90*trailer+55*ang+100*tang+40*beta)+.9*(delta-dr)**2+160*speed_excess**2
+            effective_steer = (ca.atan(WHEELBASE*self.fit.curvature(delta,_angle_error(th-tt),v,ca))
+                               if self.fit else delta)
+            return end_weight*(12*tractor+90*trailer+55*ang+100*tang+40*beta)+.9*(effective_steer-dr)**2+160*speed_excess**2
 
         U = ca.MX.sym("U",2,n)
         P = ca.MX.sym("P",12)  # measured state + preceding command
@@ -265,7 +293,11 @@ class NMPCController:
         if final:
             at_stop=terr<.037 and angle<np.deg2rad(2.5) and abs(obs.velocity)<.035
         else:
-            at_stop=max(terr,cerr)<.09 and angle<np.deg2rad(3) and abs(obs.velocity)<.035
+            # A gear-change cusp is not the final docking target. Permit a
+            # small correctable pose offset, but require both headings and near-zero speed.
+            tractor_angle=abs(wrap(obs.tractor_heading-end.tractor_heading))
+            at_stop=(terr<.10 and cerr<.18 and angle<np.deg2rad(3)
+                     and tractor_angle<np.deg2rad(5) and abs(obs.velocity)<.035)
         if at_stop:
             if final:
                 self.finished=True

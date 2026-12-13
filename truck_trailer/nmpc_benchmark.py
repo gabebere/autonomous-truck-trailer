@@ -3,8 +3,9 @@ import argparse
 from collections import Counter
 from dataclasses import asdict
 import csv
+import gzip
 import json
-from math import degrees, hypot
+from math import degrees, hypot, radians
 from pathlib import Path
 from time import perf_counter
 
@@ -13,9 +14,9 @@ import numpy as np
 from .challenges import (ARTICULATION_LIMIT, HEADING_TOLERANCE, HOLD_STEPS,
                          POSITION_TOLERANCE, STOP_SPEED, _ObstacleClearance, _pose_errors)
 from .nmpc import NMPCController, NMPCConfig
-from .planning import PLANNING_CASES, Motion, PathPoint, Plan, PlanningMap, SearchConfig, plan_path
+from .planning import PLANNING_CASES, Motion, PathPoint, Plan, PlanningMap, SearchConfig, plan_path, wrap
 from .simulation import CONTROL_PERIOD, TruckTrailerSimulator
-from .trajectory import generate_trajectory, summary
+from .trajectory import EnvelopeConfig, generate_trajectory, summary
 
 
 def run(case_name, output_dir, plan_file=None, timeout=None, config=NMPCConfig(), preview=False):
@@ -26,20 +27,30 @@ def run(case_name, output_dir, plan_file=None, timeout=None, config=NMPCConfig()
     viewer = None
     try:
         obs = sim.reset(case.start)
+        limit=radians(config.planning_limit_deg) if case_name.startswith("course-") else radians(30)
         if plan_file:
-            data = json.loads(Path(plan_file).read_text())
+            path=Path(plan_file)
+            data=json.loads(gzip.decompress(path.read_bytes()) if path.suffix==".gz" else path.read_text())
             plan = Plan([PathPoint(**p) for p in data["points"]],
                         [Motion(**m) for m in data["motions"]], data["length_m"], data["expanded_nodes"])
         else:
-            search = SearchConfig(preferred_clearance=2.5, clearance_weight=10,
+            search = SearchConfig(steering_limit_rad=limit, preferred_clearance=2.5, clearance_weight=10,
                                   articulation_weight=1, optimize_quality=True) if case_name in (
-                                      "course-easy", "course-medium", "course-hard") else SearchConfig()
+                                      "course-easy", "course-medium", "course-hard") else SearchConfig(steering_limit_rad=limit)
             plan = plan_path(sim, search_only=True, search_config=search,
-                             search_strategy="mixed" if case_name == "course-maneuver" else "auto")
+                             search_strategy="mixed" if case_name == "course-maneuver" else ("departure" if case_name.startswith("course-") else "auto"))
         if plan is None:
             raise RuntimeError("planner did not find a path")
+        first,last=plan.points[0],plan.points[-1]
+        target=sim.target_pose
+        if (hypot(first.tractor_x-obs.tractor_x,first.tractor_y-obs.tractor_y)>1e-5
+                or abs(wrap(first.tractor_heading-obs.tractor_heading))>1e-5
+                or abs(wrap(first.trailer_heading-obs.trailer_heading))>1e-5
+                or hypot(last.trailer_x-target[0],last.trailer_y-target[1])>POSITION_TOLERANCE
+                or abs(wrap(last.trailer_heading-target[2]))>HEADING_TOLERANCE):
+            raise ValueError("plan does not match the selected case's start and target")
         (output_dir / "plan.json").write_text(json.dumps(asdict(plan), indent=2))
-        reference = generate_trajectory(plan, PlanningMap(sim))
+        reference = generate_trajectory(plan, PlanningMap(sim), EnvelopeConfig(steering_limit_rad=limit))
         (output_dir / "reference.json").write_text(json.dumps(asdict(reference), indent=2))
         print(case_name, summary(reference), flush=True)
         ctrl = NMPCController(reference, config)
@@ -115,11 +126,18 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("case", choices=PLANNING_CASES)
     parser.add_argument("--output-dir", type=Path, required=True)
-    parser.add_argument("--plan", type=Path)
+    parser.add_argument("--plan", type=Path, help="Reuse a JSON or gzip-compressed JSON plan")
     parser.add_argument("--timeout", type=float)
     parser.add_argument("--preview", action="store_true")
+    parser.add_argument("--planning-limit-deg", type=float, help="Equivalent kinematic planning steering bound (course default 20–26 degrees)")
+    parser.add_argument("--forward-speed-cap", type=float, default=.95)
+    parser.add_argument("--reverse-speed-cap", type=float, default=.85)
+    parser.add_argument("--ideal-model", action="store_true")
     args=parser.parse_args()
-    run(args.case,args.output_dir,args.plan,args.timeout,preview=args.preview)
+    limit=args.planning_limit_deg if args.planning_limit_deg is not None else {"course-medium":26.}.get(args.case,20.)
+    config=NMPCConfig(planning_limit_deg=limit,forward_speed_cap=args.forward_speed_cap,
+                      reverse_speed_cap=args.reverse_speed_cap,calibrated=not args.ideal_model)
+    run(args.case,args.output_dir,args.plan,args.timeout,config,preview=args.preview)
 
 
 if __name__ == "__main__":

@@ -139,6 +139,8 @@ mjpython -m truck_trailer.nmpc_benchmark course-maneuver --output-dir results/nm
 
 See [NMPC controller and benchmark](docs/nmpc.md) for the four course commands, controller objective, acceptance checks and limitations.
 
+See [system identification and calibrated NMPC](docs/calibrated_nmpc.md) for the measured steering-response model and planning-margin experiments.
+
 ## Run checks
 
 ```sh

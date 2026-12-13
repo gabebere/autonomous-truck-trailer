@@ -1,5 +1,7 @@
 # Experimental nonlinear model predictive control
 
+This page documents the original NMPC baseline at commit `73b9ad0`. On the calibrated experiment branch, see [system identification and calibrated NMPC](calibrated_nmpc.md) for the updated behavior, commands and results.
+
 The new controller is separate from Adam's LQR. It uses the same MuJoCo vehicle and existing spatial path reference. It sends an acceleration demand, a brake demand, a steering angle, and a gear to the simulator. It does not send a velocity setpoint.
 
 ## Run

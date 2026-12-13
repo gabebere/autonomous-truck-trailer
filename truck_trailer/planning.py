@@ -97,6 +97,7 @@ class SearchConfig:
     articulation_weight: float = 0.0
     optimize_quality: bool = False
     gear_change_penalty: float = 40.0
+    steering_limit_rad: float = STEERING_LIMIT  # equivalent kinematic angle
 
     def __post_init__(self):
         values = (self.motion_length, self.xy_resolution, self.tractor_yaw_resolution,
@@ -106,6 +107,8 @@ class SearchConfig:
             raise ValueError("positive search parameters required; motion length must be at least 0.15 m")
         if not all(isfinite(v) and v >= 0 for v in (self.clearance_weight, self.articulation_weight, self.gear_change_penalty)):
             raise ValueError("quality weights and gear change penalty must be nonnegative")
+        if not isfinite(self.steering_limit_rad) or not 0 < self.steering_limit_rad <= STEERING_LIMIT:
+            raise ValueError("invalid planning steering limit")
         if self.optimize_quality and self.clearance_weight == self.articulation_weight == 0:
             raise ValueError("quality comparison requires a positive quality weight")
 
@@ -614,13 +617,13 @@ def _departure_key(pose: Pose, config: SearchConfig) -> tuple[int, ...]:
 
 
 def _departure_refine(prefix: Pose, seed: list[Motion], target: Pose,
-                      world: PlanningMap) -> list[Motion] | None:
+                      world: PlanningMap, steering_limit: float = STEERING_LIMIT) -> list[Motion] | None:
     """Refine only the searched suffix; fit the full four-dimensional endpoint."""
     directions = np.sign([m.distance_m for m in seed])
     initial = np.array([[abs(m.distance_m), m.steering_rad] for m in seed]).ravel()
-    lower = [0.15, -STEERING_LIMIT] * len(seed)
+    lower = [0.15, -steering_limit] * len(seed)
     upper = np.column_stack((np.maximum(3.0, initial[::2] + 1.4),
-                             np.full(len(seed), STEERING_LIMIT))).ravel()
+                             np.full(len(seed), steering_limit))).ravel()
 
     def decode(params):
         return [Motion(float(sign * d), float(a)) for sign, (d, a) in zip(directions, params.reshape(-1, 2))]
@@ -692,7 +695,7 @@ def _departure_search(dock: Pose, start: Pose, world: PlanningMap, max_nodes: in
         return (*base, gear) if mixed else base
 
     costs = {key(dock, 0): 0.0}
-    steers = tuple(STEERING_LIMIT * n / config.steering_steps
+    steers = tuple(config.steering_limit_rad * n / config.steering_steps
                    for n in range(-config.steering_steps, config.steering_steps + 1))
     expanded, refinements = 0, 0
     while queue and expanded < max_nodes:
@@ -710,7 +713,7 @@ def _departure_search(dock: Pose, start: Pose, world: PlanningMap, max_nodes: in
                 tail.append(prefix.motion)
                 prefix = prefix.parent
             if len(tail) >= 3:
-                refined = _departure_refine(prefix.pose, tail[::-1], start, world)
+                refined = _departure_refine(prefix.pose, tail[::-1], start, world, config.steering_limit_rad)
                 if refined:
                     path = _path(dock, _motions_to(prefix) + refined, world, expanded)
                     if path is not None:
@@ -806,6 +809,13 @@ def plan_path(sim: TruckTrailerSimulator, *, max_nodes: int = 30_000, search_onl
     errors = _end_errors(start, goal, world)
     if errors[0] <= POSITION_TOLERANCE and errors[1] <= HEADING_TOLERANCE:
         return _path(start, [], world, 0)
+
+    if search_config is not None and search_config.steering_limit_rad < STEERING_LIMIT:
+        if not world.bounds or search_strategy == "legacy":
+            raise ValueError("reduced steering bound requires bounded departure or mixed search")
+        search_only = True
+        if search_strategy == "auto":
+            search_strategy = "departure"
 
     quality_requested = search_config is not None and (
         search_config.optimize_quality or search_config.clearance_weight or search_config.articulation_weight)
@@ -947,6 +957,8 @@ def add_search_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--motion-length", type=float, default=4.8, help="Departure primitive length in meters")
     parser.add_argument("--legacy-motion-length", type=float, default=MOTION_LENGTH,
                         help="Direct search primitive length for controlled comparisons")
+    parser.add_argument("--steering-limit-deg", type=float, default=30.,
+                        help="Limit equivalent kinematic steering for departure or mixed search")
     parser.add_argument("--steering-steps", type=int, default=3, help="Steering samples on each side of zero")
     parser.add_argument("--xy-resolution", type=float, default=XY_RESOLUTION)
     parser.add_argument("--tractor-yaw-resolution", type=float, default=6.0, help="Heading bin width in degrees")
@@ -972,7 +984,7 @@ def config_from_args(args) -> SearchConfig:
                         args.preferred_clearance if args.preferred_clearance is not None else (2.5 if args.quality else 1.5),
                         args.clearance_weight if args.clearance_weight is not None else (10.0 if args.quality else 0.0),
                         args.articulation_weight if args.articulation_weight is not None else (1.0 if args.quality else 0.0),
-                        args.quality, args.gear_change_penalty)
+                        args.quality, args.gear_change_penalty, radians(args.steering_limit_deg))
 
 
 def main() -> None:

@@ -31,6 +31,7 @@ class EnvelopeConfig:
     steering_rate_radps: float = STEERING_RATE
     reverse_acceleration_mps2: float = 0.25
     brake_build_up_s: float = 0.4
+    steering_limit_rad: float = STEERING_LIMIT # equivalent kinematic angle
 
     def __post_init__(self):
         if (not all(isfinite(v) and v > 0 for k,v in asdict(self).items() if k != "brake_build_up_s")
@@ -38,7 +39,8 @@ class EnvelopeConfig:
             raise ValueError("envelope parameters must be finite and positive")
         if (self.forward_limit_mps > VELOCITY_LIMITS[1] or
                 self.reverse_limit_mps > -VELOCITY_LIMITS[0] or
-                self.steering_rate_radps > STEERING_RATE + 1e-12):
+                self.steering_rate_radps > STEERING_RATE + 1e-12 or
+                self.steering_limit_rad > STEERING_LIMIT + 1e-12):
             raise ValueError("envelope exceeds simulator speed or steering-rate limits")
 
 
@@ -154,9 +156,9 @@ def _smoothed_run(points, direction, world, config):
     length_room = np.minimum(.65, .2*lengths[selected])
     steer_room = radians(7)
     lower = np.r_[np.maximum(.05, lengths[selected]-length_room),
-                  np.maximum(-STEERING_LIMIT, steers[selected]-steer_room)]
+                  np.maximum(-config.steering_limit_rad, steers[selected]-steer_room)]
     upper = np.r_[lengths[selected]+length_room,
-                  np.minimum(STEERING_LIMIT, steers[selected]+steer_room)]
+                  np.minimum(config.steering_limit_rad, steers[selected]+steer_room)]
 
     def decode(values):
         ds, angles = lengths.copy(), steers.copy()
@@ -251,7 +253,7 @@ def generate_trajectory(plan: Plan, world: PlanningMap, config: EnvelopeConfig =
     for a,b in zip(plan.points, plan.points[1:]):
         if b.direction not in (-1,1) or not 0 < b.s_m-a.s_m <= SAMPLE_SPACING+1e-9:
             raise ValueError("invalid plan direction or sample spacing")
-        if not isfinite(b.steering_rad) or abs(b.steering_rad) > STEERING_LIMIT+1e-9:
+        if not isfinite(b.steering_rad) or abs(b.steering_rad) > config.steering_limit_rad+1e-9:
             raise ValueError("input plan exceeds steering bounds")
     segments, stops = [], []
     distance, blends, stationary = 0., 0, 0
@@ -321,7 +323,8 @@ def main():
     try:
         config = EnvelopeConfig(args.blend_distance, args.forward_speed_limit, args.reverse_speed_limit,
                                 args.acceleration_limit, args.braking_limit, args.lateral_acceleration_limit,
-                                radians(args.steering_rate), args.reverse_acceleration_limit, args.brake_build_up)
+                                radians(args.steering_rate), args.reverse_acceleration_limit, args.brake_build_up,
+                                radians(args.steering_limit_deg))
         search = config_from_args(args)
     except ValueError as exc:
         parser.error(str(exc))

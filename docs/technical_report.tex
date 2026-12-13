@@ -11,7 +11,7 @@
 \fancyhf{}
 \fancyhead[L]{\small\color{muted} Autonomous Truck--Trailer}
 \fancyhead[R]{\small\color{muted} MuJoCo simulation}
-\fancyfoot[L]{\small\color{muted} Technical report \enspace / \enspace Revision 0.18}
+\fancyfoot[L]{\small\color{muted} Technical report \enspace / \enspace Revision 0.19}
 \fancyfoot[R]{\small\color{muted}\thepage}
 \setlength{\parindent}{0pt}
 \setlength{\parskip}{5pt}
@@ -691,6 +691,48 @@ The simulator calculates rolling resistance from the mass of the vehicle subtree
 python -m truck_trailer.nmpc_benchmark course-easy \
   --output-dir results/nmpc/easy
 \end{verbatim}
+
+
+\section{Identified steering response and planning margin}
+The independent MuJoCo bench measures yaw rate at nine steering angles, three initial articulation angles and two accelerator demands in both gears. Each trial settles steering under brake for 1.5 s. It applies a fixed pedal demand for up to 5 s. Use samples above 0.25 m/s to identify curvature. Fit positive steering angles and test negative steering angles without refitting.
+
+Let $\beta=\theta-\theta_t$, $\delta$ be measured steering, and $v$ be signed tractor speed. The fitted predictor uses
+\[
+\kappa(\delta,\beta,v)=
+\frac{\tan\delta/L}
+{1+A\left(\frac{\tan\delta}{\tan(30^\circ)}\right)^2
+\exp\left[-\left(\frac{\beta-C\delta}{W}\right)^2+S(|v|-0.5)\right]}.
+\]
+The parameters $A,C,W,S$ differ by gear. The predictor uses $\dot\theta=v\kappa$ in place of the ideal yaw rate. The model represents a measured contact response. It is not a tire-force model. The longitudinal actuator model is unchanged.
+
+\begin{tabularx}{\linewidth}{Yrrr}
+\toprule
+Gear & Test samples & Ideal RMSE (m$^{-1}$)& Fitted RMSE (m$^{-1}$)\\
+\midrule
+Forward & 671 & 0.03270 & 0.00728\\
+Reverse & 731 & 0.02935 & 0.00927\\
+\bottomrule
+\end{tabularx}
+
+The held-out data cover 0.25--0.99 m/s forward and 0.25--0.89 m/s reverse. The predicted curvature below 0.25 m/s is an extrapolation. The predictor still computes zero yaw rate at zero speed. The measured test error decreases by 78 percent forward and 68 percent reverse.
+
+Hybrid A* limits the equivalent geometric steering angle during primitive expansion and endpoint refinement. Trajectory smoothing uses the same limit. The physical steering limit remains 30 degrees. The controller estimates a soft speed cap from the fitted model at up to 27 degrees of physical steering. This method reserves steering for feedback where the prediction permits it.
+
+\subsection{Course comparison}
+Use the same scenes, initial poses, targets, and final docking criteria as the baseline. A forward-to-reverse transition permits a small intermediate pose offset while the vehicle is stationary. Final docking tolerance remains unchanged.
+
+\begin{tabularx}{\linewidth}{Yrrrr}
+\toprule
+Course & Plan cap ($^\circ$) & Old error (m) & New error (m) & Gap (m)\\
+\midrule
+Easy & 20 & 0.008 & 1.425 & 0.296\\
+Medium & 26 & 0.021 & 2.028 & 0.481\\
+Hard & 20 & 28.395 & 2.908 & 0.962\\
+Maneuver & 20 & 35.476 & 0.866 & 0.223\\
+\bottomrule
+\end{tabularx}
+
+All four calibrated tests timed out. None collided or exceeded the articulation limit. The hard run passed its previous steering-limited stall. The maneuver run completed the gear change. The two previous successful courses did not meet the docking tolerance with this controller. The remaining failure is low-speed terminal tracking. The calibrated controller remains experimental and does not replace the original controller or the LQR. See \code{docs/calibrated\_nmpc.md} for reproducible test commands and numerical results.
 
 \begingroup\small
 \begin{thebibliography}{9}
