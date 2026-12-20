@@ -2,6 +2,17 @@
 
 MuJoCo simulation of a tractor and a passive, single-axle cargo trailer. The tractor steers and drives. The trailer rolls on free wheels and follows through an unpowered hitch. Run the model on an empty plane or in a container yard with a marked loading bay.
 
+## Current implementation
+
+The simulator, articulated Hybrid A* planner, Adam's LQR path follower,
+spatial trajectory generator, pedal controls and experimental nonlinear MPC (NMPC)
+share the same vehicle model. LQR remains available as the classical baseline.
+The NMPC with terminal alignment recovery is the most complete docking experiment.
+In four recorded deterministic courses it docked within 5 cm without contact or
+articulation-limit violations. See [measured results and limitations](docs/terminal_recovery.md).
+These experiments use simulator state feedback and do not establish hardware readiness,
+statistical reliability or real-time guarantees.
+
 ## Install and run
 
 Use Python 3.13 from the repository root. The commands below were tested on Apple silicon macOS.
@@ -141,7 +152,19 @@ See [NMPC controller and benchmark](docs/nmpc.md) for the four course commands, 
 
 See [system identification and calibrated NMPC](docs/calibrated_nmpc.md) for the measured steering-response model and planning-margin experiments. See [terminal recovery](docs/terminal_recovery.md) for the optional local forward alignment and straight reverse maneuver.
 
+Reproduce the recorded hard-course recovery using its checked-in plan:
+
+```sh
+python -m truck_trailer.nmpc_benchmark course-hard \
+  --plan docs/benchmarks/calibrated/course-hard.json.gz \
+  --terminal-recovery --output-dir results/recovery/hard
+```
+
+Use `course-easy`, `course-medium` or `course-maneuver` in both the case and plan path for the other recorded trials.
+
 ## Run checks
+
+GitHub Actions runs the headless tests and builds the technical report on pull requests and pushes to `main`. The graphical rendering check is opt-in locally.
 
 ```sh
 python -m pytest tests
@@ -171,7 +194,7 @@ python scripts/tune_lqr.py         # Q/R sweep with a trade-off plot
 python scripts/visualize_paths.py  # path overview + an animated GIF per path, and outputs/index.html
 python scripts/noise_study.py      # how the controller copes with sensor, process and actuator noise
 python scripts/rate_limit_study.py # how slow the steering can be before tracking breaks down
-python scripts/run_mujoco.py       # LQR driving the MuJoCo truck on the four paths (needs .venv-mujoco)
+python scripts/run_mujoco.py       # LQR driving the MuJoCo truck on the four paths
 python -m truck_trailer.challenges --lqr  # LQR following the Hybrid A* plans on the docking challenges (see AGENTS.md)
 pytest                             # tests
 ```

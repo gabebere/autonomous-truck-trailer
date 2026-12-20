@@ -10,12 +10,12 @@ This repository holds two pieces that now live together in `truck_trailer/`:
 
 ## Environment
 
-MuJoCo needs Python 3.13. On macOS the interactive viewer needs `mjpython`, and Homebrew's
+Use the project's tested Python 3.13 environment. On macOS the interactive viewer needs `mjpython`, and Homebrew's
 Python 3.13 (a framework build) provides it.
 
 ```sh
-python3.13 -m venv .venv-mujoco
-source .venv-mujoco/bin/activate
+python3.13 -m venv .venv
+source .venv/bin/activate
 python -m pip install -r requirements.txt
 python -m pytest tests          # all tests: simulator, planner, challenges, controller
 ```
@@ -81,7 +81,7 @@ result = run_challenge(case, follower, timeout_s=2 * plan.length_m + 30)
 - The LQR gains are designed on the kinematic model with the MuJoCo truck's dimensions and limits
   (`L1 = 3.6 m`, `L2 = 8 m`, steering ±30° at 45°/s). See `docs/parameters.md`.
 
-## Current status: the LQR does not dock yet
+## LQR baseline: docking limitations
 
 | Case | `--lqr` result |
 | --- | --- |
@@ -121,3 +121,16 @@ mjpython -m truck_trailer.planning course-medium --search-only --lqr --preview -
 ```
 
 The unchanged LQR on the three search-only paths exceeds the articulation limit on easy; medium and hard reach the bay vicinity without contact but stop about 0.37 and 0.36 m from the target. See `docs/controller_integration.md` for current measured results. The original baseline and all controller tuning studies remain available.
+
+## Latest integrated controller
+
+The subsequent trajectory, longitudinal-control, calibrated NMPC and terminal-recovery
+work is layered on the merged controller and planner. The LQR remains a separate baseline.
+Use the reproduce command in `docs/terminal_recovery.md` with the saved plan fixtures.
+The four recorded recovery runs meet the docking criteria in simulation. Do not equate
+these deterministic runs with robust or hardware-ready autonomy.
+
+Keep generated outputs in `results/` or `outputs/`. Keep selected benchmark fixtures
+and measured results in `docs/benchmarks/` and the existing documented results files.
+Run the full headless suite before proposing an integration change. Rendering requires
+a graphics session and is opt-in.

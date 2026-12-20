@@ -5,3 +5,19 @@ __pycache__/
 .pytest_cache/
 outputs/
 .DS_Store
+
+# Generated experiment outputs and legacy CLI example paths
+/results/
+/benchmark-results/
+/quality-results/
+/offset-left.json
+/maneuver-reference.json
+/hard-reference.json
+/dock.png
+*.aux
+*.log
+*.out
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+/docs/technical_report.pdf
