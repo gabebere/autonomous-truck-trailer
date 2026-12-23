@@ -11,7 +11,7 @@
 \fancyhf{}
 \fancyhead[L]{\small\color{muted} Autonomous Truck--Trailer}
 \fancyhead[R]{\small\color{muted} MuJoCo simulation}
-\fancyfoot[L]{\small\color{muted} Technical report \enspace / \enspace Revision 0.20}
+\fancyfoot[L]{\small\color{muted} Technical report \enspace / \enspace Release V1.0}
 \fancyfoot[R]{\small\color{muted}\thepage}
 \setlength{\parindent}{0pt}
 \setlength{\parskip}{5pt}
@@ -760,6 +760,18 @@ python -m truck_trailer.nmpc_benchmark course-hard \
   --plan docs/benchmarks/calibrated/course-hard.json.gz \
   --terminal-recovery --output-dir results/recovery/hard
 \end{verbatim}
+
+
+\section{V1.0 integrated demonstration}
+The release combines the MuJoCo simulator, articulated Hybrid A* planner, trajectory generator, LQR baseline, physical pedal interface, identified curvature model, NMPC and terminal alignment recovery in one repository. The automated demo uses the checked search-only fixtures. The user can run the mixed-gear course or any of the other three obstacle courses with the same interface.
+
+\begin{verbatim}
+python -m truck_trailer.demo course-maneuver --record
+mjpython -m truck_trailer.replay results/demo/course-maneuver \
+  --output results/demo/maneuver.mp4 --speed 8
+\end{verbatim}
+
+The demo records the measured MuJoCo state and the control history. The replay renders these states and displays the measured speed, gear, pedal demand, articulation, docking error and clearance. See \code{docs/v1\_release.md} for the release summary and reproducibility instructions.
 
 \begingroup\small
 \begin{thebibliography}{9}

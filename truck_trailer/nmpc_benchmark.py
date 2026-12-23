@@ -20,7 +20,7 @@ from .trajectory import EnvelopeConfig, generate_trajectory, summary
 from .terminal_recovery import alignment_recovery
 
 
-def run(case_name, output_dir, plan_file=None, timeout=None, config=NMPCConfig(), preview=False, terminal_recovery=False):
+def run(case_name, output_dir, plan_file=None, timeout=None, config=NMPCConfig(), preview=False, terminal_recovery=False, record_state=False):
     case = PLANNING_CASES[case_name]
     sim = TruckTrailerSimulator(case.scene)
     output_dir = Path(output_dir)
@@ -70,6 +70,7 @@ def run(case_name, output_dir, plan_file=None, timeout=None, config=NMPCConfig()
         stalled_since=None
         recovery_events=[]
         controllers=[ctrl]
+        recorded_states = [] if record_state else None
         print("timeout", timeout, flush=True)
         start = perf_counter()
         if preview:
@@ -128,6 +129,8 @@ def run(case_name, output_dir, plan_file=None, timeout=None, config=NMPCConfig()
                 if writer is None:
                     writer=csv.DictWriter(f,fieldnames=list(row)); writer.writeheader()
                 writer.writerow(row)
+                if recorded_states is not None:
+                    recorded_states.append(sim.data.qpos.copy())
                 if k % round(10/CONTROL_PERIOD)==0:
                     print(f"{obs.time:6.1f}s rec {len(controllers)-1} seg {ctrl.index}/{len(ctrl.reference.segments)} v={obs.velocity:.2f} err={position:.3f} heading={degrees(heading):.2f} art={degrees(obs.articulation_angle):.1f} clearance={min_clearance:.3f}",flush=True)
                     f.flush()
@@ -155,6 +158,8 @@ def run(case_name, output_dir, plan_file=None, timeout=None, config=NMPCConfig()
                       solve_mean_ms=1000*float(np.mean(times)) if times else None,
                       solve_p95_ms=1000*float(np.percentile(times,95)) if times else None,
                       solver_statuses=dict(Counter(statuses)), fallbacks=sum(c.fallbacks for c in controllers))
+        if recorded_states is not None:
+            np.savez_compressed(output_dir / "states.npz", qpos=np.asarray(recorded_states))
         (output_dir / "result.json").write_text(json.dumps(result,indent=2))
         print(json.dumps(result,indent=2),flush=True)
         return result

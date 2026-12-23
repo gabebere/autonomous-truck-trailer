@@ -7,7 +7,7 @@ from truck_trailer.nmpc_benchmark import run
 
 
 def test_straight_docking_with_pedals(tmp_path: Path):
-    result = run("straight", tmp_path, timeout=30.)
+    result = run("straight", tmp_path, timeout=30., record_state=True)
     assert result["status"] == "docked"
     assert result["position_error_m"] <= .05
     assert result["heading_error_deg"] <= 3
@@ -16,6 +16,10 @@ def test_straight_docking_with_pedals(tmp_path: Path):
     import csv
     with (tmp_path / "history.csv").open() as file:
         rows = list(csv.DictReader(file))
+    import numpy as np
+    with np.load(tmp_path / "states.npz") as recording:
+        assert len(recording["qpos"]) == len(rows)
+        assert np.isfinite(recording["qpos"]).all()
     assert any(float(r["acceleration_cmd"]) > .1 for r in rows)
     assert any(float(r["brake_cmd"]) > .1 for r in rows)
     for r in rows:

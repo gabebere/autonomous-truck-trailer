@@ -2,6 +2,33 @@
 
 MuJoCo simulation of a tractor and a passive, single-axle cargo trailer. The tractor steers and drives. The trailer rolls on free wheels and follows through an unpowered hitch. Run the model on an empty plane or in a container yard with a marked loading bay.
 
+## V1.0 quick start
+
+After installing the requirements below, launch the mixed-gear docking demo. The
+entry point uses a checked Hybrid A* plan and the calibrated physical-pedal NMPC
+with automatic terminal alignment recovery.
+
+```sh
+python -m truck_trailer.demo course-maneuver --record
+mjpython -m truck_trailer.demo course-maneuver --preview
+```
+
+On Linux with a display, replace `mjpython` with `python`. Other available courses
+are `course-easy`, `course-medium` and `course-hard`. Each run writes its measured
+history, controller status and docking score to `results/demo/<course>/`.
+
+For a shareable simulation replay, install FFmpeg and render a recorded run
+(macOS uses `mjpython` for MuJoCo OpenGL):
+
+```sh
+mjpython -m truck_trailer.replay results/demo/course-maneuver \
+  --output results/demo/maneuver.mp4 --speed 8
+```
+
+The MP4 follows the saved physical states, with a map and measured pedal commands,
+articulation, clearance and final docking error. See the [V1.0 release notes and
+portfolio summary](docs/v1_release.md).
+
 ## Current implementation
 
 The simulator, articulated Hybrid A* planner, Adam's LQR path follower,
