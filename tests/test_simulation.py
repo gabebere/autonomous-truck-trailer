@@ -21,8 +21,15 @@ class TruckTrailerSimulationTests(unittest.TestCase):
 
     def test_passive_trailer_and_axle_positions(self):
         model = self.sim.model
-        actuator_joints = [model.joint(int(joint_id)).name for joint_id in model.actuator_trnid[:, 0]]
-        self.assertCountEqual(actuator_joints, ["steer_left", "steer_right", "rear_left_spin", "rear_right_spin"])
+        # Service brakes may act on trailer wheels, but neither trailer wheel
+        # has a propulsion actuator. Legacy steering/drive remains unchanged.
+        actuator_joints = {model.actuator(i).name: model.joint(int(joint_id)).name
+                           for i,joint_id in enumerate(model.actuator_trnid[:,0])}
+        self.assertCountEqual([joint for name,joint in actuator_joints.items() if not name.endswith("_brake")],
+                              ["steer_left", "steer_right", "rear_left_spin", "rear_right_spin"])
+        self.assertCountEqual([joint for name,joint in actuator_joints.items() if name.endswith("_brake")],
+                              ["front_left_spin","front_right_spin","rear_left_spin","rear_right_spin",
+                               "trailer_left_spin","trailer_right_spin"])
         trailer_body = model.body("trailer").id
         wheel_bodies = np.flatnonzero(model.body_parentid == trailer_body)
         self.assertEqual([model.body(int(i)).name for i in wheel_bodies], ["trailer_left", "trailer_right"])

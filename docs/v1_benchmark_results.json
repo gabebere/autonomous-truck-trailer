@@ -1,0 +1,223 @@
+[
+  {
+    "case": "course-easy",
+    "status": "docked",
+    "elapsed_s": 143.04999999995493,
+    "wall_s": 144.11622137500672,
+    "position_error_m": 0.03202914238850151,
+    "heading_error_deg": 0.11117111418699437,
+    "peak_articulation_deg": 55.37069181169642,
+    "min_clearance_m": 0.29635341710137014,
+    "collision": false,
+    "peak_speed_mps": 0.8779350222377162,
+    "final_speed_mps": -1.915347890893225e-05,
+    "segment": 1,
+    "reference": {
+      "length_m": 61.21871104326165,
+      "original_length_m": 61.21762307312496,
+      "segments": 1,
+      "moving_blends": 1,
+      "stationary_transitions": 0,
+      "gear_changes": 0,
+      "minimum_clearance_m": 0.08900551242892929,
+      "maximum_speed_limit_mps": 1.0
+    },
+    "config": {
+      "period_s": 0.2,
+      "horizon_steps": 18,
+      "forward_speed_cap": 0.95,
+      "reverse_speed_cap": 0.85,
+      "progress_weight": 15.0,
+      "max_iterations": 45,
+      "calibrated": true,
+      "planning_limit_deg": 20.0,
+      "steering_reserve_deg": 3.0,
+      "aligned_staging": false
+    },
+    "recovery_events": [
+      {
+        "time_s": 93.24999999996407,
+        "position_error_m": 1.66385552239071,
+        "status": "planned",
+        "length_m": 22.38951398203156,
+        "minimum_clearance_m": 0.8728915650889171
+      }
+    ],
+    "solve_count": 713,
+    "solve_mean_ms": 188.64470920058523,
+    "solve_p95_ms": 203.7661754002329,
+    "solver_statuses": {
+      "Maximum_Iterations_Exceeded": 710,
+      "Solved_To_Acceptable_Level": 3
+    },
+    "fallbacks": 0
+  },
+  {
+    "case": "course-medium",
+    "status": "docked",
+    "elapsed_s": 228.65000000036366,
+    "wall_s": 222.32771949999733,
+    "position_error_m": 0.012206499921632275,
+    "heading_error_deg": 0.05950624091651078,
+    "peak_articulation_deg": 55.26799836589869,
+    "min_clearance_m": 0.4809368259550081,
+    "collision": false,
+    "peak_speed_mps": 0.8981907978007005,
+    "final_speed_mps": -2.2191219422732003e-05,
+    "segment": 1,
+    "reference": {
+      "length_m": 59.878499339302536,
+      "original_length_m": 59.87901211921707,
+      "segments": 1,
+      "moving_blends": 1,
+      "stationary_transitions": 0,
+      "gear_changes": 0,
+      "minimum_clearance_m": 0.42732744602896044,
+      "maximum_speed_limit_mps": 1.0
+    },
+    "config": {
+      "period_s": 0.2,
+      "horizon_steps": 18,
+      "forward_speed_cap": 0.95,
+      "reverse_speed_cap": 0.85,
+      "progress_weight": 15.0,
+      "max_iterations": 45,
+      "calibrated": true,
+      "planning_limit_deg": 26.0,
+      "steering_reserve_deg": 3.0,
+      "aligned_staging": false
+    },
+    "recovery_events": [
+      {
+        "time_s": 104.29999999993832,
+        "position_error_m": 2.2280511282458977,
+        "status": "planned",
+        "length_m": 33.895431554481014,
+        "minimum_clearance_m": 1.0026569363774283
+      },
+      {
+        "time_s": 183.30000000014712,
+        "position_error_m": 0.537333623728738,
+        "status": "planned",
+        "length_m": 21.480436610571793,
+        "minimum_clearance_m": 1.1456681279482677
+      }
+    ],
+    "solve_count": 1142,
+    "solve_mean_ms": 182.0238903659272,
+    "solve_p95_ms": 200.41737464634934,
+    "solver_statuses": {
+      "Maximum_Iterations_Exceeded": 1119,
+      "Solved_To_Acceptable_Level": 23
+    },
+    "fallbacks": 0
+  },
+  {
+    "case": "course-hard",
+    "status": "docked",
+    "elapsed_s": 364.1000000010104,
+    "wall_s": 327.04196079200483,
+    "position_error_m": 0.03708987265198283,
+    "heading_error_deg": 0.04918619093578085,
+    "peak_articulation_deg": 40.28454199160454,
+    "min_clearance_m": 0.9624130725860596,
+    "collision": false,
+    "peak_speed_mps": 0.9158864815390662,
+    "final_speed_mps": -0.007160392819526933,
+    "segment": 1,
+    "reference": {
+      "length_m": 223.9130485534693,
+      "original_length_m": 223.9131330923609,
+      "segments": 1,
+      "moving_blends": 1,
+      "stationary_transitions": 0,
+      "gear_changes": 0,
+      "minimum_clearance_m": 0.9435291629239528,
+      "maximum_speed_limit_mps": 1.0
+    },
+    "config": {
+      "period_s": 0.2,
+      "horizon_steps": 18,
+      "forward_speed_cap": 0.95,
+      "reverse_speed_cap": 0.85,
+      "progress_weight": 15.0,
+      "max_iterations": 45,
+      "calibrated": true,
+      "planning_limit_deg": 20.0,
+      "steering_reserve_deg": 3.0,
+      "aligned_staging": false
+    },
+    "recovery_events": [
+      {
+        "time_s": 296.50000000068763,
+        "position_error_m": 3.2433610126485415,
+        "status": "planned",
+        "length_m": 32.85826742499245,
+        "minimum_clearance_m": 1.0205628839812622
+      }
+    ],
+    "solve_count": 1822,
+    "solve_mean_ms": 167.46761898899626,
+    "solve_p95_ms": 195.59865835908565,
+    "solver_statuses": {
+      "Maximum_Iterations_Exceeded": 1686,
+      "Solved_To_Acceptable_Level": 120,
+      "Solve_Succeeded": 16
+    },
+    "fallbacks": 0
+  },
+  {
+    "case": "course-maneuver",
+    "status": "docked",
+    "elapsed_s": 180.90000000013566,
+    "wall_s": 178.3789742920053,
+    "position_error_m": 0.009028246787124926,
+    "heading_error_deg": 0.00953130437369119,
+    "peak_articulation_deg": 39.84596064773883,
+    "min_clearance_m": 0.22301101684570312,
+    "collision": false,
+    "peak_speed_mps": 1.0930767174940605,
+    "final_speed_mps": -3.277539688055626e-05,
+    "segment": 1,
+    "reference": {
+      "length_m": 67.66976648494884,
+      "original_length_m": 67.67522554945009,
+      "segments": 2,
+      "moving_blends": 2,
+      "stationary_transitions": 0,
+      "gear_changes": 1,
+      "minimum_clearance_m": 0.30162511548644894,
+      "maximum_speed_limit_mps": 2.982936854114701
+    },
+    "config": {
+      "period_s": 0.2,
+      "horizon_steps": 18,
+      "forward_speed_cap": 0.95,
+      "reverse_speed_cap": 0.85,
+      "progress_weight": 15.0,
+      "max_iterations": 45,
+      "calibrated": true,
+      "planning_limit_deg": 20.0,
+      "steering_reserve_deg": 3.0,
+      "aligned_staging": false
+    },
+    "recovery_events": [
+      {
+        "time_s": 119.99999999990173,
+        "position_error_m": 1.1926449689446812,
+        "status": "planned",
+        "length_m": 28.847546342930528,
+        "minimum_clearance_m": 1.1685642475097782
+      }
+    ],
+    "solve_count": 903,
+    "solve_mean_ms": 185.18711549597924,
+    "solve_p95_ms": 203.64189199754037,
+    "solver_statuses": {
+      "Maximum_Iterations_Exceeded": 881,
+      "Solved_To_Acceptable_Level": 19,
+      "Solve_Succeeded": 3
+    },
+    "fallbacks": 0
+  }
+]

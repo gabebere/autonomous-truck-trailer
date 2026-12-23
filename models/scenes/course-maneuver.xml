@@ -1,0 +1,13 @@
+<mujoco model="course 4: blind storage lane and docking">
+  <include file="yard.xml"/>
+  <worldbody>
+    <!-- Compact 63 m by 42 m yard. The storage lane has a closed west end. -->
+    <geom name="perimeter_west" class="environment" type="box" pos="-32.25 3 .9" size=".25 21.5 .9" rgba=".38 .45 .49 1"/>
+    <geom name="perimeter_east" class="environment" type="box" pos="31.25 3 .9" size=".25 21.5 .9" rgba=".38 .45 .49 1"/>
+    <geom name="perimeter_south" class="environment" type="box" pos="-.5 -18.25 .9" size="31.5 .25 .9" rgba=".38 .45 .49 1"/>
+    <geom name="perimeter_north" class="environment" type="box" pos="-.5 24.25 .9" size="31.5 .25 .9" rgba=".38 .45 .49 1"/>
+    <geom name="storage_back" class="environment" type="box" pos="-18.4 9.5 1.1" size=".25 2.1 1.1" rgba=".62 .49 .27 1"/>
+    <geom name="storage_north" class="environment" type="box" pos="-10 11.6 1.1" size="8.65 .25 1.1" rgba=".62 .49 .27 1"/>
+    <geom name="storage_south" class="environment" type="box" pos="-10 7.4 1.1" size="8.65 .25 1.1" rgba=".62 .49 .27 1"/>
+  </worldbody>
+</mujoco>

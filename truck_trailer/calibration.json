@@ -1,0 +1,50 @@
+{
+  "forward": {
+    "attenuation": 0.7663213217769032,
+    "center": -0.1187828061910069,
+    "beta_width": 0.3555610595956415,
+    "speed_factor": 4.522417613433404
+  },
+  "reverse": {
+    "attenuation": 0.6484004005277315,
+    "center": -0.11243829244059157,
+    "beta_width": 0.2534556592032959,
+    "speed_factor": 4.99997970182561
+  },
+  "metrics": {
+    "forward": {
+      "train": {
+        "samples": 1221,
+        "min_speed_mps": 0.2500868754517661,
+        "max_speed_mps": 1.0578775727453755,
+        "ideal_rmse_per_m": 0.025741602815125723,
+        "fitted_rmse_per_m": 0.006070041113735572
+      },
+      "heldout": {
+        "samples": 671,
+        "min_speed_mps": 0.25058782926770595,
+        "max_speed_mps": 0.9883095497984441,
+        "ideal_rmse_per_m": 0.03270468623082841,
+        "fitted_rmse_per_m": 0.007276344003589852
+      }
+    },
+    "reverse": {
+      "train": {
+        "samples": 1312,
+        "min_speed_mps": 0.25013247392339333,
+        "max_speed_mps": 0.9063783399543297,
+        "ideal_rmse_per_m": 0.023237064601533408,
+        "fitted_rmse_per_m": 0.007507874511282712
+      },
+      "heldout": {
+        "samples": 731,
+        "min_speed_mps": 0.2503545107832254,
+        "max_speed_mps": 0.8895289561757238,
+        "ideal_rmse_per_m": 0.02935412715524961,
+        "fitted_rmse_per_m": 0.00927260480614185
+      }
+    }
+  },
+  "model": "articulation-dependent curvature attenuation",
+  "source": "MuJoCo bench, physical pedal interface; train positive angles, hold out negative angles"
+}

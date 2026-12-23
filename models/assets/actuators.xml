@@ -4,6 +4,13 @@
     <position name="right_steer_servo" joint="steer_right" kp="60000" kv="1600" ctrlrange="-.65 .65" forcerange="-20000 20000"/>
     <motor name="left_drive_motor" joint="rear_left_spin" ctrlrange="-12000 12000"/>
     <motor name="right_drive_motor" joint="rear_right_spin" ctrlrange="-12000 12000"/>
+    <!-- Service brakes. These motors apply only opposing torque in pedal mode. -->
+    <motor name="front_left_brake" joint="front_left_spin" ctrlrange="-12000 12000"/>
+    <motor name="front_right_brake" joint="front_right_spin" ctrlrange="-12000 12000"/>
+    <motor name="rear_left_brake" joint="rear_left_spin" ctrlrange="-12000 12000"/>
+    <motor name="rear_right_brake" joint="rear_right_spin" ctrlrange="-12000 12000"/>
+    <motor name="trailer_left_brake" joint="trailer_left_spin" ctrlrange="-12000 12000"/>
+    <motor name="trailer_right_brake" joint="trailer_right_spin" ctrlrange="-12000 12000"/>
   </actuator>
   <sensor>
     <gyro name="imu_gyro" site="tractor_imu"/>

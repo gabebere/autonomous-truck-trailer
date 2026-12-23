@@ -1,0 +1,34 @@
+<mujoco model="enclosed container parking lot">
+  <include file="yard.xml"/>
+  <worldbody>
+    <!-- Interior perimeter: x = -32 to 31 m, y = -18 to 18 m. -->
+    <geom name="perimeter_west" class="environment" type="box" pos="-32.25 0 .9" size=".25 18.5 .9" rgba=".38 .45 .49 1"/>
+    <geom name="perimeter_east" class="environment" type="box" pos="31.25 0 .9" size=".25 18.5 .9" rgba=".38 .45 .49 1"/>
+    <geom name="perimeter_south" class="environment" type="box" pos="-.5 -18.25 .9" size="31.5 .25 .9" rgba=".38 .45 .49 1"/>
+    <geom name="perimeter_north" class="environment" type="box" pos="-.5 18.25 .9" size="31.5 .25 .9" rgba=".38 .45 .49 1"/>
+
+    <body name="parking_row_north">
+      <geom name="lot_north_01" class="environment" type="box" group="4" pos="-8 13 1.3" size="5.9 1.22 1.3"/>
+      <geom class="visual" type="mesh" mesh="yard_container_panels" pos="-8 13 1.3" rgba=".35 .54 .63 1"/>
+      <geom class="visual" type="mesh" mesh="yard_container_frame" pos="-8 13 1.3" rgba=".25 .39 .48 1"/>
+      <geom class="visual" type="mesh" mesh="yard_container_latches" pos="-8 13 1.3" rgba=".63 .66 .67 1"/>
+      <geom name="lot_north_02" class="environment" type="box" group="4" pos="7 13 1.3" size="5.9 1.22 1.3"/>
+      <geom class="visual" type="mesh" mesh="yard_container_panels" pos="7 13 1.3" rgba=".44 .43 .27 1"/>
+      <geom class="visual" type="mesh" mesh="yard_container_frame" pos="7 13 1.3" rgba=".33 .31 .19 1"/>
+      <geom class="visual" type="mesh" mesh="yard_container_latches" pos="7 13 1.3" rgba=".63 .66 .67 1"/>
+    </body>
+    <body name="parking_row_south">
+      <geom name="lot_south_01" class="environment" type="box" group="4" pos="-7 -13 1.3" size="5.9 1.22 1.3"/>
+      <geom class="visual" type="mesh" mesh="yard_container_panels" pos="-7 -13 1.3" rgba=".28 .46 .39 1"/>
+      <geom class="visual" type="mesh" mesh="yard_container_frame" pos="-7 -13 1.3" rgba=".18 .33 .27 1"/>
+      <geom class="visual" type="mesh" mesh="yard_container_latches" pos="-7 -13 1.3" rgba=".63 .66 .67 1"/>
+      <geom name="lot_south_02" class="environment" type="box" group="4" pos="8 -13 1.3" size="5.9 1.22 1.3"/>
+      <geom class="visual" type="mesh" mesh="yard_container_panels" pos="8 -13 1.3" rgba=".43 .33 .45 1"/>
+      <geom class="visual" type="mesh" mesh="yard_container_frame" pos="8 -13 1.3" rgba=".31 .23 .34 1"/>
+      <geom class="visual" type="mesh" mesh="yard_container_latches" pos="8 -13 1.3" rgba=".63 .66 .67 1"/>
+    </body>
+    <geom class="visual" type="box" pos="4 9.7 .015" size="23 .04 .015" rgba=".87 .86 .76 1"/>
+    <geom class="visual" type="box" pos="4 -9.7 .015" size="23 .04 .015" rgba=".87 .86 .76 1"/>
+    <geom class="visual" type="box" pos="27.5 0 .015" size=".04 9.7 .015" rgba=".87 .86 .76 1"/>
+  </worldbody>
+</mujoco>
